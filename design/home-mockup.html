@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TileTV 首页效果图</title>
+<style>
+  :root{
+    --w1:#4a7bb5; --w2:#2b548c; --w3:#1f4374;
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --noise:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;overflow:hidden}
+  body{font-family:-apple-system,"PingFang SC","Noto Sans SC","Helvetica Neue",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+
+  /* 1920×1080 TV canvas, scaled to fit */
+  #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+    background:linear-gradient(180deg,var(--w1),var(--w2) 55%,var(--w3));transition:background .4s}
+  /* linen weave + grain: one static texture on device */
+  #stage::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
+      repeating-linear-gradient(90deg,rgba(0,0,0,.035) 0 1px,transparent 1px 3px),
+      var(--noise);
+    opacity:.9;mix-blend-mode:overlay}
+  /* the diagonal glass sheen across the whole screen */
+  #stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(116deg,transparent 0 54%,rgba(255,255,255,.11) 54.05%,rgba(255,255,255,.05) 72%,rgba(255,255,255,.02) 100%)}
+
+  /* ---------- status bar ---------- */
+  .topbar{position:absolute;left:0;right:0;top:0;height:120px;padding:0 72px;display:flex;align-items:center;justify-content:space-between;
+    box-shadow:inset 0 -1px 0 rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.08);z-index:1}
+  .clock{display:flex;align-items:baseline;gap:20px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  .clock .time{font-size:56px;font-weight:300;letter-spacing:1px;font-variant-numeric:tabular-nums}
+  .clock .date{font-size:24px;opacity:.8}
+  .pills{display:flex;gap:16px}
+  .pill{height:58px;min-width:58px;padding:0 22px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:22px;
+    background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(0,0,0,.15),0 2px 4px rgba(0,0,0,.2);
+    text-shadow:0 1px 1px rgba(0,0,0,.3);transition:transform .18s var(--ease),background .18s,color .18s}
+  .pill.round{padding:0}
+  .pill svg{width:26px;height:26px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+  .pill.focused{background:linear-gradient(180deg,#fff,#e4e8ee);color:#22344f;text-shadow:none;transform:scale(1.08)}
+  .pill.focused svg{filter:none}
+
+  /* ---------- the icon field ---------- */
+  .grid{position:absolute;left:0;right:0;top:120px;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(3,1fr)}
+  .cell{position:relative;transition:transform .45s cubic-bezier(.3,1.5,.5,1);
+    /* engraved grid lines, like the reference */
+    box-shadow:inset -1px -1px 0 rgba(0,0,0,.20),inset 1px 1px 0 rgba(255,255,255,.07)}
+  /* focus lights the whole cell: one flat panel, edge to edge */
+  .cell::before{content:"";position:absolute;inset:0;opacity:0;transition:opacity .2s var(--ease);
+    background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.10));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.18),inset 1px 0 0 rgba(255,255,255,.18),inset -1px 0 0 rgba(255,255,255,.18)}
+  .icon{position:absolute;left:50%;top:44%;width:188px;height:188px;margin:-94px 0 0 -94px;transition:transform .2s var(--ease);will-change:transform}
+  .icon img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 9px 7px rgba(0,0,0,.32)) drop-shadow(0 2px 1.5px rgba(0,0,0,.28))}
+  .icon.has-png svg{display:none}
+  .icon svg{width:100%;height:100%;overflow:visible;
+    filter:drop-shadow(0 9px 7px rgba(0,0,0,.32)) drop-shadow(0 2px 1.5px rgba(0,0,0,.28))}
+  .label{position:absolute;left:0;right:0;bottom:30px;text-align:center;font-size:25px;font-weight:500;letter-spacing:1px;
+    text-shadow:0 1px 3px rgba(0,0,0,.5);opacity:0;transform:translateY(6px);transition:opacity .2s var(--ease),transform .2s var(--ease)}
+  /* focus: the whole cell lifts toward the viewer, leans in the direction it was reached from, then settles */
+  .cell.focused{z-index:2;transform:perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.07)}
+  .cell.focused::before{opacity:1;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.14),inset 1px 0 0 rgba(255,255,255,.2),inset -1px 0 0 rgba(255,255,255,.2),
+               0 28px 46px -14px rgba(0,0,0,.55),0 10px 18px -6px rgba(0,0,0,.35)}
+  .cell.focused .icon{transform:translateY(-10px) scale(1.06)}
+  /* one light sweep across the slab when it gains focus */
+  .cell::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+    background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.20) 50%,transparent 60%);background-size:300% 100%;background-position:100% 0}
+  .cell.focused::after{opacity:1;animation:sheen .8s cubic-bezier(.3,.6,.3,1) forwards}
+  @keyframes sheen{from{background-position:100% 0}to{background-position:0 0}}
+  /* photo wallpaper */
+  #stage.photo{background:var(--img) center/cover no-repeat}
+  #stage.photo::before{opacity:0}
+  #stage.photo::after{background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,.08) 28%,rgba(0,0,0,.08) 70%,rgba(0,0,0,.3))}
+  .cell.focused .label{opacity:1;transform:none}
+  .cell.pressed .icon{transform:translateY(-2px) scale(1.04);transition-duration:.08s}
+
+  .toast{position:absolute;left:50%;bottom:56px;transform:translate(-50%,20px);padding:16px 32px;border-radius:999px;z-index:5;
+    background:linear-gradient(180deg,rgba(30,40,58,.92),rgba(18,24,36,.92));box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 14px 34px rgba(0,0,0,.45);
+    font-size:25px;opacity:0;transition:opacity .2s,transform .2s var(--ease);pointer-events:none}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  .hint{position:fixed;left:12px;top:10px;font:12px/1.4 -apple-system,"PingFang SC",sans-serif;color:rgba(255,255,255,.55);z-index:9}
+  .hint b{color:rgba(255,255,255,.85);font-weight:600}
+</style>
+</head>
+<body>
+<div class="hint"><b>TileTV 效果图</b> · 方向键移动 · Enter 打开 · 按 1 / 2 / 3 换纯色壁纸 · 按 W 或把图片拖进来换照片壁纸</div>
+<input type="file" id="pick" accept="image/*" hidden>
+
+<!-- materials shared by every icon -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="mtl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfcfd"/><stop offset=".45" stop-color="#d3d8de"/><stop offset=".55" stop-color="#b9bfc7"/><stop offset="1" stop-color="#868d97"/>
+    </linearGradient>
+    <linearGradient id="mtl2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#a9b0b9"/><stop offset="1" stop-color="#646b75"/>
+    </linearGradient>
+    <linearGradient id="mtlR" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#eef1f4"/><stop offset=".5" stop-color="#a3aab3"/><stop offset="1" stop-color="#5d646e"/>
+    </linearGradient>
+    <radialGradient id="kn" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c8ccd3"/><stop offset="1" stop-color="#6d737c"/>
+    </radialGradient>
+    <linearGradient id="bevel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="rgba(255,255,255,.7)"/><stop offset=".5" stop-color="rgba(255,255,255,0)"/><stop offset="1" stop-color="rgba(0,0,0,.3)"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset=".55" stop-color="rgba(0,0,0,0)"/><stop offset="1" stop-color="rgba(0,0,0,.2)"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div id="stage">
+  <div class="topbar">
+    <div class="clock"><div class="time" id="time">21:48</div><div class="date" id="date">12月5日 星期六</div></div>
+    <div class="pills">
+      <div class="pill focusable" data-name="输入源">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>输入源</div>
+      <div class="pill focusable" data-name="网络">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>Home-5G</div>
+      <div class="pill round focusable" data-name="搜索">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+/* ===================== hand-drawn icons (viewBox 200×200) ===================== */
+const deg = Math.PI/180;
+const P = (cx,cy,r,a)=>[(cx+r*Math.sin(a*deg)).toFixed(1),(cy-r*Math.cos(a*deg)).toFixed(1)];
+
+function stripes(x,y,h,n){
+  let s=''; for(let i=0;i<n;i++){const px=x-6+i*24;
+    s+=`<polygon points="${px},${y} ${px+12},${y} ${px+12-h*.6},${y+h} ${px-h*.6},${y+h}" fill="#1c1e23"/>`;}
+  return s;
+}
+function ticks(cx,cy,n,r1,r2long,r2short,every,colL,colS,wL,wS){
+  let s=''; for(let i=0;i<n;i++){const a=i*360/n, long=i%every===0;
+    const [x1,y1]=P(cx,cy,r1,a), [x2,y2]=P(cx,cy,long?r2long:r2short,a);
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${long?colL:colS}" stroke-width="${long?wL:wS}" stroke-linecap="round"/>`;}
+  return s;
+}
+function gearPath(cx,cy,n,ro,ri){
+  const step=360/n; let d='';
+  for(let i=0;i<n;i++){const a=i*step;
+    const pts=[P(cx,cy,ri,a),P(cx,cy,ro,a+step*.14),P(cx,cy,ro,a+step*.46),P(cx,cy,ri,a+step*.6)];
+    d+=(i?'L':'M')+pts.map(p=>p.join(' ')).join('L');}
+  return d+'Z';
+}
+function star(cx,cy,ro,ri){
+  let pts=[]; for(let i=0;i<10;i++) pts.push(P(cx,cy,i%2?ri:ro,i*36).join(','));
+  return pts.join(' ');
+}
+function block(x,y,rot,col,ch){
+  return `<g transform="rotate(${rot} ${x+37} ${y+37})">
+    <rect x="${x}" y="${y+4}" width="74" height="74" rx="10" fill="#a8763a"/>
+    <rect x="${x}" y="${y}" width="74" height="74" rx="10" fill="url(#bk-w)"/>
+    <rect x="${x+7}" y="${y+7}" width="60" height="60" rx="6" fill="none" stroke="rgba(120,70,20,.28)" stroke-width="2"/>
+    <rect x="${x}" y="${y}" width="74" height="74" rx="10" fill="none" stroke="url(#bevel)" stroke-width="2"/>
+    <text x="${x+37}" y="${y+55}" text-anchor="middle" font-size="48" font-weight="800" font-family="Georgia,'Times New Roman',serif" fill="${col}">${ch}</text></g>`;
+}
+/* an app with no hand-drawn icon: its own flat icon, pressed into an enamel badge */
+function badge(color, glyph){
+  return `<rect x="26" y="26" width="148" height="148" rx="38" fill="${color}"/>
+    <rect x="26" y="26" width="148" height="148" rx="38" fill="url(#shade)"/>
+    ${glyph}
+    <path d="M26 66Q26 26 66 26H134Q174 26 174 66V88Q100 66 26 98Z" fill="rgba(255,255,255,.24)"/>
+    <rect x="27.5" y="27.5" width="145" height="145" rx="36.5" fill="none" stroke="url(#bevel)" stroke-width="3"/>`;
+}
+
+const ICON = {
+clapper:`<defs>
+  <linearGradient id="cl-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4e57"/><stop offset="1" stop-color="#1a1c21"/></linearGradient>
+  <linearGradient id="cl-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(255,255,255,.12)"/><stop offset="1" stop-color="rgba(255,255,255,0)"/></linearGradient>
+  <clipPath id="cl-bar"><rect x="26" y="68" width="148" height="20"/></clipPath>
+  <clipPath id="cl-top"><rect x="26" y="44" width="148" height="22" rx="3"/></clipPath></defs>
+  <rect x="26" y="68" width="148" height="112" rx="10" fill="url(#cl-b)"/>
+  <rect x="26" y="88" width="148" height="44" fill="url(#cl-g)"/>
+  <g clip-path="url(#cl-bar)"><rect x="26" y="68" width="148" height="20" fill="#f3f3f1"/>${stripes(26,68,20,8)}</g>
+  <g stroke="rgba(255,255,255,.38)" stroke-width="2"><path d="M38 118H162M38 148H162M100 118V172"/></g>
+  <g fill="rgba(255,255,255,.82)" font-family="'Marker Felt','Chalkboard SE',sans-serif" font-size="15">
+    <text x="40" y="110">TILE · TV</text><text x="40" y="140">场 3</text><text x="108" y="140">镜 7</text><text x="40" y="168">次 2</text><text x="108" y="168">日 / 外</text></g>
+  <g transform="rotate(-17 30 66)"><g clip-path="url(#cl-top)"><rect x="26" y="44" width="148" height="22" fill="#f8f8f6"/>${stripes(30,44,22,8)}</g>
+    <rect x="26" y="44" width="148" height="22" rx="3" fill="none" stroke="rgba(0,0,0,.25)"/></g>
+  <circle cx="32" cy="67" r="7" fill="url(#kn)"/><circle cx="32" cy="67" r="2.5" fill="#555"/>`,
+
+tv:`<defs>
+  <linearGradient id="tv-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dc9d5f"/><stop offset="1" stop-color="#874f24"/></linearGradient>
+  <radialGradient id="tv-s" cx=".42" cy=".38" r=".8"><stop offset="0" stop-color="#a8e6ff"/><stop offset=".45" stop-color="#3a8fd2"/><stop offset="1" stop-color="#0b2343"/></radialGradient></defs>
+  <g stroke="#c3c8cf" stroke-width="3.5" stroke-linecap="round"><path d="M100 60L64 14M100 60L140 18"/></g>
+  <circle cx="64" cy="14" r="5.5" fill="url(#kn)"/><circle cx="140" cy="18" r="5.5" fill="url(#kn)"/>
+  <rect x="38" y="170" width="18" height="14" rx="3" fill="#4e2e14"/><rect x="144" y="170" width="18" height="14" rx="3" fill="#4e2e14"/>
+  <rect x="18" y="56" width="164" height="120" rx="22" fill="url(#tv-w)"/>
+  <g fill="none" stroke="rgba(70,35,10,.2)" stroke-width="1.6"><path d="M22 80C60 73 120 88 178 79M22 106C70 100 120 112 178 104M22 132C70 124 130 140 178 130M22 158C80 150 120 164 178 156"/></g>
+  <rect x="18.5" y="56.5" width="163" height="119" rx="21.5" fill="none" stroke="url(#bevel)" stroke-width="2.5"/>
+  <rect x="30" y="68" width="110" height="96" rx="18" fill="#2a221d"/>
+  <rect x="36" y="74" width="98" height="84" rx="15" fill="url(#tv-s)"/>
+  <path d="M40 92Q42 79 56 78H104L42 142Z" fill="rgba(255,255,255,.17)"/>
+  <circle cx="160" cy="90" r="11" fill="url(#kn)"/><path d="M160 81V88" stroke="#555" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="160" cy="118" r="11" fill="url(#kn)"/><path d="M167 113L162 117" stroke="#555" stroke-width="2.5" stroke-linecap="round"/>
+  <g stroke="rgba(40,18,4,.55)" stroke-width="2.5" stroke-linecap="round"><path d="M150 140H170M150 148H170M150 156H170"/></g>`,
+
+turntable:`<defs>
+  <linearGradient id="tt-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d6dae0"/></linearGradient>
+  <radialGradient id="tt-v" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#2c2c2e"/><stop offset="1" stop-color="#0a0a0b"/></radialGradient>
+  <radialGradient id="tt-l" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ff6a5f"/><stop offset="1" stop-color="#a8150f"/></radialGradient></defs>
+  <rect x="16" y="30" width="168" height="150" rx="18" fill="#9aa1ab"/>
+  <rect x="16" y="24" width="168" height="150" rx="18" fill="url(#tt-b)"/>
+  <rect x="17" y="25" width="166" height="148" rx="17" fill="none" stroke="url(#bevel)" stroke-width="2"/>
+  <circle cx="88" cy="99" r="63" fill="#bfc4cb"/>
+  <circle cx="88" cy="99" r="59" fill="url(#tt-v)"/>
+  <g fill="none" stroke="rgba(255,255,255,.07)" stroke-width="1.2">${[54,49,44,39,34,29].map(r=>`<circle cx="88" cy="99" r="${r}"/>`).join('')}</g>
+  <path d="M88 99L38 66A59 59 0 0 1 66 44Z" fill="rgba(255,255,255,.12)"/><path d="M88 99L138 132A59 59 0 0 1 110 154Z" fill="rgba(255,255,255,.08)"/>
+  <circle cx="88" cy="99" r="20" fill="url(#tt-l)"/><text x="88" y="96" font-size="7" text-anchor="middle" fill="rgba(255,255,255,.8)" font-weight="700">TILE</text>
+  <circle cx="88" cy="99" r="3" fill="#e9ecef"/>
+  <circle cx="154" cy="46" r="14" fill="url(#kn)"/><circle cx="154" cy="46" r="5" fill="#7d848e"/>
+  <path d="M154 46L151 122L128 144" fill="none" stroke="#8c939d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M154 46L151 122L128 144" fill="none" stroke="#f3f5f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="116" y="138" width="20" height="11" rx="2" transform="rotate(-45 126 143)" fill="#2b2f36"/>
+  <circle cx="160" cy="154" r="8" fill="url(#kn)"/>`,
+
+photos:`<defs>
+  <linearGradient id="ph-a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffbe72"/><stop offset=".6" stop-color="#ff6c5c"/><stop offset="1" stop-color="#7a3b8f"/></linearGradient>
+  <linearGradient id="ph-s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5db8ff"/><stop offset="1" stop-color="#d8f0ff"/></linearGradient>
+  <linearGradient id="ph-h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cbb6d"/><stop offset="1" stop-color="#2a7540"/></linearGradient></defs>
+  <g transform="rotate(-12 100 104)"><rect x="38" y="32" width="118" height="138" rx="4" fill="#ece8df"/>
+    <rect x="46" y="40" width="102" height="98" fill="url(#ph-a)"/><circle cx="97" cy="110" r="15" fill="#ffe08a" opacity=".9"/>
+    <path d="M46 138V120Q72 108 97 122Q122 110 148 120V138Z" fill="#3a2949"/></g>
+  <g transform="rotate(8 100 104)"><rect x="46" y="34" width="118" height="138" rx="4" fill="#fdfdfb" stroke="rgba(0,0,0,.08)"/>
+    <rect x="54" y="42" width="102" height="98" fill="url(#ph-s)"/><circle cx="132" cy="64" r="10" fill="#ffd54a"/>
+    <path d="M54 140V112L82 84L104 108L118 95L156 128V140Z" fill="url(#ph-h)"/>
+    <path d="M54 42H156V70Q100 60 54 88Z" fill="rgba(255,255,255,.16)"/></g>`,
+
+projector:`<defs>
+  <linearGradient id="pj-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cdd2d9"/></linearGradient>
+  <radialGradient id="pj-l" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#6d93c2"/><stop offset=".6" stop-color="#1e3350"/><stop offset="1" stop-color="#0a111c"/></radialGradient>
+  <linearGradient id="pj-beam" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="rgba(255,255,230,.55)"/><stop offset="1" stop-color="rgba(255,255,230,0)"/></linearGradient></defs>
+  <polygon points="58,92 0,46 0,168 58,132" fill="url(#pj-beam)"/>
+  <rect x="34" y="150" width="16" height="14" rx="3" fill="#717883"/><rect x="152" y="150" width="16" height="14" rx="3" fill="#717883"/>
+  <rect x="24" y="74" width="156" height="84" rx="20" fill="#a2a9b2"/>
+  <rect x="24" y="68" width="156" height="84" rx="20" fill="url(#pj-b)"/>
+  <rect x="25" y="69" width="154" height="82" rx="19" fill="none" stroke="url(#bevel)" stroke-width="2"/>
+  <circle cx="72" cy="110" r="34" fill="url(#mtl)"/><circle cx="72" cy="110" r="27" fill="#1a1f27"/>
+  <circle cx="72" cy="110" r="21" fill="url(#pj-l)"/><ellipse cx="64" cy="101" rx="7" ry="4.5" fill="rgba(255,255,255,.75)" transform="rotate(-30 64 101)"/>
+  <circle cx="80" cy="119" r="2.5" fill="rgba(150,210,255,.85)"/>
+  <g stroke="#b3bac3" stroke-width="3" stroke-linecap="round"><path d="M122 96H164M122 106H164M122 116H164M122 126H164"/></g>
+  <circle cx="163" cy="82" r="3.2" fill="#35d278"/>`,
+
+compass:`<defs>
+  <radialGradient id="cp-f" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e0e5eb"/></radialGradient></defs>
+  <circle cx="100" cy="100" r="82" fill="url(#mtl2)"/>
+  <circle cx="100" cy="100" r="74" fill="#454b55"/>
+  <circle cx="100" cy="100" r="70" fill="url(#cp-f)"/>
+  ${ticks(100,100,72,64,52,58,9,'#5c6370','#9aa1ab',3,1.4)}
+  <g font-size="17" font-weight="700" text-anchor="middle" fill="#4a505a"><text x="100" y="47" fill="#d6342b">N</text><text x="154" y="106">E</text><text x="100" y="164">S</text><text x="46" y="106">W</text></g>
+  <g transform="rotate(32 100 100)"><polygon points="100,44 110,100 90,100" fill="#e3382e"/><polygon points="100,44 100,100 90,100" fill="#b51d15"/>
+    <polygon points="100,156 110,100 90,100" fill="#f1f3f6"/><polygon points="100,156 100,100 90,100" fill="#c3c9d1"/></g>
+  <circle cx="100" cy="100" r="8" fill="url(#kn)"/>
+  <path d="M42 84A60 60 0 0 1 128 38Q86 52 56 108Z" fill="rgba(255,255,255,.42)"/>`,
+
+folder:`<defs>
+  <linearGradient id="fd-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d7a246"/><stop offset="1" stop-color="#a26e1c"/></linearGradient>
+  <linearGradient id="fd-f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8d27c"/><stop offset="1" stop-color="#d39837"/></linearGradient></defs>
+  <path d="M24 50Q24 40 34 40H76Q83 40 87 46L93 54H166Q176 54 176 64V160Q176 170 166 170H34Q24 170 24 160Z" fill="url(#fd-b)"/>
+  <rect x="40" y="48" width="116" height="92" rx="3" fill="#ecebe7" transform="rotate(-5 98 94)"/>
+  <g transform="rotate(3 104 98)"><rect x="46" y="54" width="116" height="92" rx="3" fill="#ffffff"/>
+    <g stroke="#c8cdd5" stroke-width="2.2"><path d="M60 72H146M60 83H146M60 94H126"/></g></g>
+  <path d="M18 86Q18 78 26 78H174Q182 78 182 86L175 162Q174 172 164 172H36Q26 172 25 162Z" fill="url(#fd-f)"/>
+  <path d="M27 79.5H173" stroke="rgba(255,255,255,.7)" stroke-width="2"/>
+  <path d="M86 98H114" stroke="rgba(120,80,20,.35)" stroke-width="5" stroke-linecap="round"/>`,
+
+bag:`<defs>
+  <linearGradient id="bg-k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4bd86"/><stop offset="1" stop-color="#b6864d"/></linearGradient></defs>
+  <path d="M36 62H164L173 178H27Z" fill="url(#bg-k)"/>
+  <path d="M150 62H164L173 178H158Z" fill="rgba(90,55,20,.22)"/>
+  <path d="M36 62H50L42 178H27Z" fill="rgba(255,255,255,.12)"/>
+  <rect x="36" y="62" width="128" height="13" fill="rgba(255,255,255,.2)"/>
+  <circle cx="74" cy="72" r="3.4" fill="#5a3a1a"/><circle cx="126" cy="72" r="3.4" fill="#5a3a1a"/>
+  <path d="M74 72C72 26 128 26 126 72" fill="none" stroke="#7b5128" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M74 72C72 26 128 26 126 72" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="100" cy="126" r="28" fill="#fbfbf8"/><circle cx="100" cy="126" r="24" fill="none" stroke="#e0342b" stroke-width="2.5"/>
+  <polygon points="${star(100,126,14,6)}" fill="#e0342b"/>`,
+
+gamepad:`<defs>
+  <linearGradient id="gp-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#525865"/><stop offset="1" stop-color="#15171c"/></linearGradient></defs>
+  <path d="M58 60H142C170 60 184 88 188 122C192 156 178 172 162 170C148 168 140 150 130 140H70C60 150 52 168 38 170C22 172 8 156 12 122C16 88 30 60 58 60Z" fill="url(#gp-b)"/>
+  <path d="M58 62H142C160 62 172 72 178 88Q100 70 22 88C28 72 40 62 58 62Z" fill="rgba(255,255,255,.14)"/>
+  <rect x="48" y="98" width="30" height="11" rx="2.5" fill="#0d0e11"/><rect x="57.5" y="88.5" width="11" height="30" rx="2.5" fill="#0d0e11"/>
+  <path d="M59 90H67V99" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="1.5"/>
+  ${[[140,88,'#ffc93c'],[155,103,'#ff4f4f'],[140,118,'#35c96b'],[125,103,'#3c8bff']].map(([x,y,c])=>
+    `<circle cx="${x}" cy="${y}" r="8" fill="${c}"/><circle cx="${x}" cy="${y}" r="8" fill="url(#shade)"/><ellipse cx="${x-2}" cy="${y-3}" rx="3.5" ry="2.2" fill="rgba(255,255,255,.6)"/>`).join('')}
+  <rect x="86" y="88" width="12" height="6" rx="3" fill="#2d3139"/><rect x="104" y="88" width="12" height="6" rx="3" fill="#2d3139"/>
+  <circle cx="82" cy="134" r="14" fill="#0b0c0f"/><circle cx="82" cy="134" r="9" fill="#2c3038"/><circle cx="118" cy="134" r="14" fill="#0b0c0f"/><circle cx="118" cy="134" r="9" fill="#2c3038"/>`,
+
+calendar:`<defs>
+  <linearGradient id="ca-h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6c60"/><stop offset="1" stop-color="#cc281e"/></linearGradient>
+  <linearGradient id="ca-p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6e9ee"/></linearGradient></defs>
+  <rect x="28" y="52" width="144" height="134" rx="12" fill="#c4c9d1"/><rect x="28" y="47" width="144" height="132" rx="12" fill="#e1e5ea"/>
+  <rect x="28" y="40" width="144" height="134" rx="12" fill="url(#ca-p)"/>
+  <path d="M28 52Q28 40 40 40H160Q172 40 172 52V88H28Z" fill="url(#ca-h)"/>
+  <path d="M40 41.5H160" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
+  <ellipse cx="70" cy="51" rx="6" ry="3.5" fill="rgba(0,0,0,.35)"/><ellipse cx="130" cy="51" rx="6" ry="3.5" fill="rgba(0,0,0,.35)"/>
+  <rect x="66" y="22" width="8" height="32" rx="4" fill="url(#mtl)"/><rect x="126" y="22" width="8" height="32" rx="4" fill="url(#mtl)"/>
+  <text id="cal-w" x="100" y="78" text-anchor="middle" font-size="21" font-weight="600" fill="#fff">星期六</text>
+  <text id="cal-d" x="100" y="158" text-anchor="middle" font-size="66" font-weight="700" fill="#2b2f36" font-family="-apple-system,'Helvetica Neue',sans-serif">5</text>`,
+
+clock:`<defs>
+  <radialGradient id="ck-f" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="#474b54"/><stop offset="1" stop-color="#1b1d22"/></radialGradient></defs>
+  <circle cx="100" cy="100" r="82" fill="url(#mtl2)"/>
+  <circle cx="100" cy="100" r="74" fill="#23262c"/>
+  <circle cx="100" cy="100" r="70" fill="url(#ck-f)"/>
+  ${ticks(100,100,60,63,51,58,5,'#f3f5f7','rgba(255,255,255,.45)',4,1.5)}
+  <g id="ck-h"><line x1="100" y1="106" x2="100" y2="64" stroke="#f3f5f7" stroke-width="7" stroke-linecap="round"/></g>
+  <g id="ck-m"><line x1="100" y1="108" x2="100" y2="46" stroke="#f3f5f7" stroke-width="4.5" stroke-linecap="round"/></g>
+  <g id="ck-s"><line x1="100" y1="116" x2="100" y2="42" stroke="#ff4b3e" stroke-width="2" stroke-linecap="round"/></g>
+  <circle cx="100" cy="100" r="6" fill="#f3f5f7"/><circle cx="100" cy="100" r="2.6" fill="#ff4b3e"/>
+  <path d="M40 86A62 62 0 0 1 132 42Q88 54 54 110Z" fill="rgba(255,255,255,.1)"/>`,
+
+weather:`<defs>
+  <radialGradient id="wt-g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="rgba(255,214,70,.65)"/><stop offset="1" stop-color="rgba(255,214,70,0)"/></radialGradient>
+  <radialGradient id="wt-s" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff5ad"/><stop offset=".55" stop-color="#ffc21a"/><stop offset="1" stop-color="#ff8a00"/></radialGradient>
+  <linearGradient id="wt-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c5d1e0"/></linearGradient></defs>
+  <circle cx="126" cy="72" r="66" fill="url(#wt-g)"/>
+  ${Array.from({length:12},(_,i)=>`<rect x="122.5" y="16" width="7" height="16" rx="3.5" fill="#ffc83a" transform="rotate(${i*30} 126 72)"/>`).join('')}
+  <circle cx="126" cy="72" r="38" fill="url(#wt-s)"/>
+  <path d="M52 162C30 162 20 146 24 132C28 117 42 110 56 114C60 94 78 84 96 88C112 72 142 78 148 100C166 100 180 114 178 134C176 152 162 162 146 162Z" fill="url(#wt-c)"/>
+  <path d="M30 128C34 118 44 114 56 117M98 92C110 82 132 84 142 100" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="3" stroke-linecap="round"/>`,
+
+blocks:`<defs><linearGradient id="bk-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d8a2"/><stop offset="1" stop-color="#d4a464"/></linearGradient></defs>
+  ${block(22,104,-6,'#e0342b','A')}${block(102,102,7,'#2f6bd8','B')}${block(62,26,-3,'#2f9e4f','C')}`,
+
+gear:`<defs><radialGradient id="gr-h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#2a2e35"/><stop offset="1" stop-color="#4a505a"/></radialGradient></defs>
+  <path d="${gearPath(100,100,14,82,68)}" fill="url(#mtl2)" stroke="rgba(0,0,0,.22)" stroke-width="1.5"/>
+  <circle cx="100" cy="100" r="58" fill="url(#mtlR)"/>
+  <circle cx="100" cy="100" r="50" fill="url(#mtl2)"/>
+  ${Array.from({length:6},(_,i)=>{const [x,y]=P(100,100,32,i*60);return `<circle cx="${x}" cy="${y}" r="9" fill="url(#gr-h)"/>`}).join('')}
+  <circle cx="100" cy="100" r="16" fill="url(#kn)"/><circle cx="100" cy="100" r="6" fill="#2a2e35"/>`,
+
+hdmi:(n)=>`<defs><linearGradient id="hd-b${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454a54"/><stop offset="1" stop-color="#131519"/></linearGradient></defs>
+  <path d="M100 156C100 182 132 186 156 204" fill="none" stroke="#121418" stroke-width="22" stroke-linecap="round"/>
+  <path d="M95 158C96 178 120 186 140 198" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3" stroke-linecap="round"/>
+  <rect x="84" y="140" width="32" height="26" rx="7" fill="#22252b"/>
+  <path d="M68 84V42Q68 34 76 34H124Q132 34 132 42V84Z" fill="url(#mtl)"/>
+  <path d="M76 44H124V58L116 67H84L76 58Z" fill="#17191d"/>
+  <path d="M82 50H118" stroke="#d8b13c" stroke-width="3.5" stroke-dasharray="2.2 2"/>
+  <rect x="56" y="80" width="88" height="72" rx="13" fill="url(#hd-b${n})"/>
+  <rect x="57" y="81" width="86" height="70" rx="12" fill="none" stroke="url(#bevel)" stroke-width="1.5" opacity=".6"/>
+  <text x="100" y="105" text-anchor="middle" font-size="14" font-weight="700" letter-spacing="2" fill="rgba(255,255,255,.55)">HDMI</text>
+  <text x="100" y="140" text-anchor="middle" font-size="32" font-weight="700" fill="rgba(255,255,255,.88)">${n}</text>`,
+
+ktv:badge('#ff4a6e',`<rect x="86" y="54" width="28" height="54" rx="14" fill="#fff"/>
+  <path d="M70 92Q70 126 100 126Q130 126 130 92" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M100 126V146M84 148H116" stroke="#fff" stroke-width="7" stroke-linecap="round"/>`),
+watch:badge('#12b06a',`<circle cx="100" cy="100" r="42" fill="none" stroke="#fff" stroke-width="8"/><path d="M90 80L122 100L90 120Z" fill="#fff"/>`),
+};
+
+/* ===================== the home screen ===================== */
+const apps = [
+  ['影视','clapper','player'],['直播','tv','live-tv'],['音乐','turntable','music'],['相册','photos','photos'],['投屏','projector','cast'],['游戏','gamepad','games'],
+  ['浏览器','compass','browser'],['应用商店','bag','store'],['文件','folder','files'],['日历','calendar','calendar'],['时钟','clock','clock'],['天气','weather','weather'],
+  ['儿童','blocks','kids'],['K 歌','ktv','karaoke'],['爱看','watch','badge'],['HDMI 1','hdmi:1','hdmi'],['HDMI 2','hdmi:2','hdmi'],['设置','gear','settings'],
+];
+document.getElementById('grid').innerHTML = apps.map(([name,key,id])=>{
+  const [k,arg] = key.split(':'); const svg = arg ? ICON[k](arg) : ICON[k];
+  return `<div class="cell focusable" data-name="${name}"><div class="icon"><img src="icons/${id}.png" alt="" onload="this.parentNode.classList.add('has-png')" onerror="this.remove()"><svg viewBox="0 0 200 200">${svg}</svg></div><div class="label">${name}</div></div>`;
+}).join('');
+
+/* scale the 1920×1080 canvas */
+const stage = document.getElementById('stage');
+function fit(){ const s=Math.min(innerWidth/1920,innerHeight/1080); stage.style.transform=`scale(${s}) translate(-50%,-50%)`; }
+addEventListener('resize',fit); fit();
+
+/* clock, live calendar and clock icon */
+function tick(){
+  const d=new Date(), w='日一二三四五六';
+  document.getElementById('time').textContent=d.toTimeString().slice(0,5);
+  document.getElementById('date').textContent=`${d.getMonth()+1}月${d.getDate()}日 星期${w[d.getDay()]}`;
+  document.getElementById('cal-d').textContent=d.getDate();
+  document.getElementById('cal-w').textContent='星期'+w[d.getDay()];
+  const s=d.getSeconds(), m=d.getMinutes()+s/60, h=(d.getHours()%12)+m/60;
+  document.getElementById('ck-h').setAttribute('transform',`rotate(${h*30} 100 100)`);
+  document.getElementById('ck-m').setAttribute('transform',`rotate(${m*6} 100 100)`);
+  document.getElementById('ck-s').setAttribute('transform',`rotate(${s*6} 100 100)`);
+}
+tick(); setInterval(tick,1000);
+
+/* wallpapers */
+const WALL = {'1':['#4a7bb5','#2b548c','#1f4374'],'2':['#5a6069','#383c43','#25282d'],'3':['#3f7a68','#285646','#1b3e32']};
+
+/* D-pad spatial navigation */
+const items=[...document.querySelectorAll('.focusable')];
+let cur=null;
+const LEAN={right:[0,-7],left:[0,7],down:[-6,0],up:[6,0]};
+function tilt(el,rx,ry){ el.style.setProperty('--rx',rx+'deg'); el.style.setProperty('--ry',ry+'deg'); }
+function setFocus(el,dir){ if(!el||el===cur) return;
+  if(cur){ cur.classList.remove('focused'); tilt(cur,0,0); }
+  cur=el; cur.classList.add('focused');
+  if(dir&&el.classList.contains('cell')){ const [rx,ry]=LEAN[dir]; tilt(el,rx,ry); setTimeout(()=>{ if(cur===el) tilt(el,0,0); },140); }
+}
+function move(dir){
+  const r=cur.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let best=null, bs=Infinity;
+  for(const el of items){ if(el===cur) continue;
+    const q=el.getBoundingClientRect(), dx=q.left+q.width/2-cx, dy=q.top+q.height/2-cy; let a,b;
+    if(dir==='left'){ if(q.right>r.left+2) continue; a=-dx; b=Math.abs(dy); }
+    if(dir==='right'){ if(q.left<r.right-2) continue; a=dx; b=Math.abs(dy); }
+    if(dir==='up'){ if(q.bottom>r.top+2) continue; a=-dy; b=Math.abs(dx); }
+    if(dir==='down'){ if(q.top<r.bottom-2) continue; a=dy; b=Math.abs(dx); }
+    const sc=a+b*2.2; if(sc<bs){bs=sc;best=el;} }
+  setFocus(best,dir);
+}
+const toast=document.getElementById('toast'); let tt;
+function open(el){
+  el.classList.add('pressed'); setTimeout(()=>el.classList.remove('pressed'),110);
+  toast.textContent=`正在打开「${el.dataset.name}」…`; toast.classList.add('show');
+  clearTimeout(tt); tt=setTimeout(()=>toast.classList.remove('show'),1400);
+}
+addEventListener('keydown',e=>{
+  const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'}[e.key];
+  if(m){e.preventDefault();move(m);}
+  else if(e.key==='Enter'||e.key===' '){e.preventDefault();open(cur);}
+  else if(WALL[e.key]){ const [a,b,c]=WALL[e.key]; stage.classList.remove('photo'); stage.style.setProperty('--w1',a); stage.style.setProperty('--w2',b); stage.style.setProperty('--w3',c); }
+  else if(e.key==='w'||e.key==='W'){ document.getElementById('pick').click(); }
+});
+function photo(file){ if(!file||!file.type.startsWith('image/')) return;
+  stage.style.setProperty('--img',`url(${URL.createObjectURL(file)})`); stage.classList.add('photo'); }
+document.getElementById('pick').addEventListener('change',e=>photo(e.target.files[0]));
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{ e.preventDefault(); photo(e.dataTransfer.files[0]); });
+/* mouse stands in for a touch remote: the focused slab follows the pointer */
+document.querySelectorAll('.cell').forEach(el=>{
+  el.addEventListener('mousemove',e=>{ if(el!==cur) return; const r=el.getBoundingClientRect();
+    tilt(el,(-(e.clientY-r.top)/r.height+.5)*10,((e.clientX-r.left)/r.width-.5)*12); });
+  el.addEventListener('mouseleave',()=>tilt(el,0,0));
+});
+items.forEach(el=>{ el.addEventListener('mouseenter',()=>setFocus(el)); el.addEventListener('click',()=>{setFocus(el);open(el);}); });
+setFocus(items.find(e=>e.classList.contains('cell')));
+</script>
+</body>
+</html>

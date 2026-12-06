@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TileYourTV 启动器示意</title>
+<style>
+  :root{--ease:cubic-bezier(.2,.8,.2,1);
+    --noise:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#08090b;overflow:hidden}
+  body{font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Microsoft YaHei","Helvetica Neue",sans-serif;color:#fff;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+  .nt,.nt *{transition:none!important}
+
+  /* ---------- 1920×1080 的电视画面，按窗口缩放 ---------- */
+  #view{position:absolute;left:0;right:0;top:0;bottom:120px}
+  #stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;
+    --w1:#4a7bb5;--w2:#2b548c;--w3:#1f4374;--tile:320px;--icon:184px;--lab:26px}
+  #stage.t1{--w1:#5c626b;--w2:#3a3e45;--w3:#26292e}
+  #stage.t2{--w1:#3f7a68;--w2:#285646;--w3:#1b3e32}
+  .wall{position:absolute;inset:0;background:linear-gradient(180deg,var(--w1),var(--w2) 55%,var(--w3))}
+  .wall::before{content:"";position:absolute;inset:0;opacity:.9;mix-blend-mode:overlay;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),repeating-linear-gradient(90deg,rgba(0,0,0,.035) 0 1px,transparent 1px 3px),var(--noise)}
+  .wall::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(116deg,transparent 0 54%,rgba(255,255,255,.10) 54.05%,rgba(255,255,255,.045) 72%,rgba(255,255,255,.02) 100%)}
+
+  /* ---------- 顶栏：时钟 · 板块页签 · 胶囊 ---------- */
+  #top{position:absolute;left:0;right:0;top:0;height:120px;padding:0 60px;display:flex;align-items:center;z-index:3;
+    box-shadow:inset 0 -1px 0 rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.08);transition:opacity .3s}
+  .clock{flex:1;display:flex;align-items:baseline;gap:20px;text-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap}
+  .clock .time{font-size:56px;font-weight:300;letter-spacing:1px;font-variant-numeric:tabular-nums}
+  .clock .date{font-size:24px;opacity:.8}
+  #tabs{display:flex;gap:6px;transition:opacity .2s}
+  .pills{flex:1;display:flex;justify-content:flex-end;gap:14px}
+  .fx{height:58px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:23px;white-space:nowrap;cursor:pointer;
+    text-shadow:0 1px 1px rgba(0,0,0,.3);transition:transform .18s var(--ease),background .18s,color .18s,box-shadow .18s}
+  .fx svg{width:26px;height:26px;flex:none}
+  .tab{padding:0 26px;color:rgba(255,255,255,.55)}
+  .tab i{width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.7}
+  .tab.cur{color:#fff}
+  .tab.cur i{opacity:1;box-shadow:0 0 10px rgba(255,255,255,.9)}
+  .pill{min-width:58px;padding:0 22px;background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.06));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(0,0,0,.15),0 2px 4px rgba(0,0,0,.2)}
+  .pill.round{padding:0}
+  .fx.focused{background:linear-gradient(180deg,#fff,#e4e8ee);color:#1d2c44;text-shadow:none;transform:scale(1.08);
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.12),0 12px 22px -6px rgba(0,0,0,.45)}
+
+  /* ---------- 板块：整条长板横向滑动，刻线随板走 ---------- */
+  #wrap{position:absolute;left:0;top:120px;width:1920px;height:960px;overflow:hidden;transform-origin:0 0;transition:transform .5s var(--ease),opacity .3s}
+  #track{position:absolute;left:0;top:0;height:960px;transition:transform .5s cubic-bezier(.22,.9,.24,1);will-change:transform;
+    background-image:linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,transparent 1px calc(100% - 1px),rgba(0,0,0,.2) calc(100% - 1px)),
+                     linear-gradient(180deg,rgba(255,255,255,.07) 0 1px,transparent 1px calc(100% - 1px),rgba(0,0,0,.2) calc(100% - 1px));
+    background-size:var(--tile) var(--tile)}
+
+  /* 高亮块：一块独立的、在格子之间滑动的板 */
+  #cursor{position:absolute;left:0;top:0;width:var(--tile);height:var(--tile);z-index:1;pointer-events:none;transition:transform .22s var(--ease);will-change:transform}
+  #cursor .plate{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.11));
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.46),inset 0 3px 0 rgba(255,255,255,.5),inset 0 -6px 0 rgba(0,0,0,.16),0 30px 50px -14px rgba(0,0,0,.6),0 10px 20px -6px rgba(0,0,0,.4);
+    transition:transform .12s var(--ease),background .2s,box-shadow .2s,opacity .2s}
+  #stage.solid #cursor .plate{background:linear-gradient(180deg,#fdfdfe,#dfe3ea);
+    box-shadow:inset 0 0 0 2px #fff,inset 0 -7px 0 rgba(20,40,80,.16),0 30px 50px -14px rgba(0,0,0,.6),0 10px 20px -6px rgba(0,0,0,.4)}
+  #cursor.pressed .plate{transform:scale(.96);background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.4),inset 0 4px 10px rgba(0,0,0,.25),0 6px 10px -4px rgba(0,0,0,.5)}
+  #stage.solid #cursor.pressed .plate{background:linear-gradient(180deg,#e9ecf1,#cfd4dc)}
+  #cursor.rest .plate{background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
+  #cursor.slot .plate{background:rgba(0,0,0,.2);box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),inset 0 12px 26px rgba(0,0,0,.4)}
+
+  .item{position:absolute;left:0;top:0;width:var(--tile);height:var(--tile);z-index:2;cursor:pointer;transition:transform .34s var(--ease),opacity .25s}
+  .item .ic{position:absolute;left:50%;top:44%;width:var(--icon);height:var(--icon);margin:calc(var(--icon)/-2) 0 0 calc(var(--icon)/-2);transition:transform .22s var(--ease),filter .22s}
+  .item .ic .dyn{position:absolute;left:0;right:0;top:36%;text-align:center;font-size:calc(var(--icon)*.36);font-weight:700;color:#2b2f36;line-height:1}
+  .item .ic img{width:100%;height:100%;display:block;pointer-events:none}
+  .item .lb{position:absolute;left:0;right:0;bottom:calc(var(--tile)*.095);text-align:center;font-size:var(--lab);font-weight:500;letter-spacing:1px;
+    color:rgba(255,255,255,.84);text-shadow:0 1px 3px rgba(0,0,0,.5);transition:color .2s,transform .22s var(--ease)}
+  .item.focused .ic{transform:translateY(-8px) scale(1.09)}
+  .item.focused .lb{color:#fff;font-weight:600}
+  #stage.solid .item.focused .lb{color:#1d2c44;text-shadow:none}
+  .item.pressed .ic{transform:translateY(0) scale(1.01);transition-duration:.08s}
+  .item.grab{z-index:5}
+  .item.grab .ic{transform:translateY(-26px) scale(1.2) rotate(-3deg);filter:drop-shadow(0 30px 18px rgba(0,0,0,.4))}
+  .item.grab .lb{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+  #items.moving .item:not(.grab){opacity:.72}
+
+  /* ---------- 板块总览 ---------- */
+  #ov{position:absolute;inset:0;z-index:4;transform-origin:0 0;opacity:0;pointer-events:none;transition:transform .5s var(--ease),opacity .3s}
+  .ovhead{position:absolute;left:0;right:0;top:40px;text-align:center}
+  .ovhead h2{font-size:38px;font-weight:300;letter-spacing:8px;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+  #sort{display:inline-flex;gap:8px;margin-top:22px;padding:6px;border-radius:999px;background:rgba(0,0,0,.2);box-shadow:inset 0 1px 3px rgba(0,0,0,.3),0 1px 0 rgba(255,255,255,.08)}
+  #sort b{height:50px;padding:0 26px;border-radius:999px;display:flex;align-items:center;font-size:22px;font-weight:400;color:rgba(255,255,255,.65);transition:all .18s var(--ease)}
+  #sort b.on{color:#fff;background:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  #sort b.focused{background:linear-gradient(180deg,#fff,#e4e8ee);color:#1d2c44;transform:scale(1.06);box-shadow:0 10px 18px -6px rgba(0,0,0,.45)}
+  .mini{position:absolute;width:540px;height:270px;transition:left .4s var(--ease),top .4s var(--ease),transform .25s var(--ease),box-shadow .25s,background-color .25s;
+    background-color:rgba(255,255,255,.05);
+    background-image:linear-gradient(90deg,rgba(255,255,255,.07) 0 1px,transparent 1px calc(100% - 1px),rgba(0,0,0,.2) calc(100% - 1px)),
+                     linear-gradient(180deg,rgba(255,255,255,.07) 0 1px,transparent 1px calc(100% - 1px),rgba(0,0,0,.2) calc(100% - 1px));
+    background-size:var(--mt) var(--mt);box-shadow:0 0 0 1px rgba(0,0,0,.28),0 20px 40px -14px rgba(0,0,0,.5)}
+  .mini .mi{position:absolute}
+  .mini .cap{position:absolute;left:0;right:0;top:100%;margin-top:18px;text-align:center;font-size:24px;color:rgba(255,255,255,.65);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .mini .cap b{font-weight:500;margin-right:14px;color:rgba(255,255,255,.9)}
+  .mini.focused{z-index:2;transform:scale(1.05);background-color:rgba(255,255,255,.2);box-shadow:0 0 0 4px #fff,0 36px 60px -16px rgba(0,0,0,.7)}
+  .mini.focused .cap b{color:#fff}
+  .mini.grab{z-index:3;transform:scale(1.12) rotate(-1.5deg);box-shadow:0 0 0 4px #fff,0 60px 80px -20px rgba(0,0,0,.75)}
+
+  /* ---------- 浮层：菜单、设置、应用画面、提示 ---------- */
+  #dim{position:absolute;inset:0;z-index:5;background:rgba(6,12,24,.38);opacity:0;pointer-events:none;transition:opacity .2s}
+  #dim.on{opacity:1}
+  .pop{position:absolute;z-index:6;border-radius:22px;padding:10px;opacity:0;transform:scale(.92);pointer-events:none;transition:opacity .16s,transform .2s var(--ease);
+    background:linear-gradient(180deg,rgba(40,50,68,.97),rgba(20,26,38,.97));box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 60px rgba(0,0,0,.55)}
+  .pop.on{opacity:1;transform:none}
+  .mrow{height:66px;border-radius:14px;padding:0 22px;display:flex;align-items:center;gap:16px;font-size:26px;color:rgba(255,255,255,.86)}
+  .mrow svg{width:28px;height:28px;flex:none}
+  .mrow em{margin-left:auto;font-style:normal;font-size:20px;opacity:.6}
+  .mrow.focused{background:linear-gradient(180deg,#fff,#e4e8ee);color:#1d2c44;box-shadow:0 8px 16px -6px rgba(0,0,0,.5)}
+  #sheet{left:50%;top:50%;width:980px;margin:-240px 0 0 -490px;padding:30px}
+  #sheet h3{font-size:32px;font-weight:400;letter-spacing:4px;margin:4px 14px 20px}
+  .srow{height:84px;border-radius:16px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;font-size:26px;color:rgba(255,255,255,.8)}
+  .srow.focused{background:rgba(255,255,255,.1);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+  .seg{display:flex;gap:6px;padding:5px;border-radius:999px;background:rgba(0,0,0,.28)}
+  .seg b{height:48px;padding:0 24px;border-radius:999px;display:flex;align-items:center;font-size:22px;font-weight:400;color:rgba(255,255,255,.6)}
+  .seg b.on{background:linear-gradient(180deg,#fff,#e4e8ee);color:#1d2c44}
+  .sv{font-size:22px;opacity:.65}
+  .sf{margin:18px 14px 0;font-size:20px;opacity:.5}
+  #app{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;opacity:0;pointer-events:none;
+    clip-path:inset(var(--t,0) var(--r,0) var(--b,0) var(--l,0) round 30px);transition:clip-path .45s var(--ease),opacity .3s}
+  #app.on{clip-path:inset(0 0 0 0 round 0px);opacity:1}
+  #app img{width:300px;height:300px}
+  #app .nm{font-size:54px;font-weight:300;letter-spacing:4px}
+  #app .ld{display:flex;gap:12px}
+  #app .ld i{width:12px;height:12px;border-radius:50%;background:#fff;opacity:.3;animation:ld 1s infinite}
+  #app .ld i:nth-child(2){animation-delay:.15s}#app .ld i:nth-child(3){animation-delay:.3s}
+  @keyframes ld{0%,100%{opacity:.25}40%{opacity:1}}
+  #app .bk{position:absolute;bottom:70px;font-size:24px;opacity:.55}
+  #hint,#toast{position:absolute;left:50%;transform:translate(-50%,16px);padding:15px 32px;border-radius:999px;font-size:24px;white-space:nowrap;opacity:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(30,40,58,.94),rgba(18,24,36,.94));box-shadow:inset 0 1px 0 rgba(255,255,255,.15),0 14px 34px rgba(0,0,0,.45);transition:opacity .25s,transform .25s var(--ease)}
+  #hint{bottom:40px;z-index:7;color:rgba(255,255,255,.8)} #hint.attop{bottom:auto;top:31px} #hint b{font-weight:600;color:#fff;margin:0 4px 0 18px} #hint b:first-child{margin-left:0}
+  #toast{top:140px;z-index:9;transform:translate(-50%,-16px)}
+  #hint.on,#toast.on{opacity:1;transform:translate(-50%,0)}
+
+  /* ---------- 画面之外：遥控器与说明 ---------- */
+  #deck{position:absolute;left:0;right:0;bottom:0;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px 28px;flex-wrap:wrap;
+    background:linear-gradient(180deg,#1c1e22,#0f1013);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);font-size:12.5px;line-height:1.7;color:rgba(255,255,255,.55)}
+  #deck .ttl b{display:block;color:#fff;font-size:15px;font-weight:600}
+  .keys{display:flex;align-items:center;gap:12px}
+  .pad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,28px);gap:4px}
+  .k{font:inherit;font-size:13px;color:#e8eaee;border:0;border-radius:9px;min-width:40px;height:40px;padding:0 14px;cursor:pointer;
+    background:linear-gradient(180deg,#4a4e57,#2a2d33);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 0 #08090a,0 3px 6px rgba(0,0,0,.4)}
+  .pad .k{height:28px;padding:0;min-width:0}
+  .k:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 #08090a}
+  .k.ok{background:linear-gradient(180deg,#f4f5f7,#c9ced6);color:#1d2c44;font-weight:600}
+  .lg{display:flex;flex-wrap:wrap;gap:2px 18px;max-width:560px}
+  kbd{font:inherit;color:#fff;background:rgba(255,255,255,.12);border-radius:5px;padding:1px 7px;margin-right:5px}
+  #gallery{position:fixed;inset:0;z-index:20;display:none;overflow:auto;padding:36px;background:linear-gradient(180deg,#4a7bb5,#1f4374)}
+  #gallery.on{display:block}
+  #gallery h2{font-size:22px;font-weight:400;letter-spacing:3px;margin-bottom:6px}
+  #gallery p{font-size:13px;opacity:.7;margin-bottom:22px}
+  #gallery .gg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  #gallery figure{text-align:center;font-size:13px;padding:10px 0 14px;box-shadow:inset -1px -1px 0 rgba(0,0,0,.18),inset 1px 1px 0 rgba(255,255,255,.07)}
+  #gallery img{width:140px;height:140px;display:block;margin:0 auto 2px}
+</style>
+</head>
+<body>
+<div id="view"><div id="stage">
+  <div class="wall"></div>
+  <div id="top">
+    <div class="clock"><span class="time" id="time">20:45</span><span class="date" id="date"></span></div>
+    <div id="tabs"></div>
+    <div class="pills">
+      <div class="pill fx" data-act="ov"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="4" width="5" height="5" rx="1"/><rect x="9.5" y="4" width="5" height="5" rx="1"/><rect x="16" y="4" width="5" height="5" rx="1"/><rect x="3" y="10.5" width="5" height="5" rx="1"/><rect x="9.5" y="10.5" width="5" height="5" rx="1"/><rect x="16" y="10.5" width="5" height="5" rx="1"/></svg>总览</div>
+      <div class="pill fx" data-act="input"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span id="inputName">HDMI 1</span></div>
+      <div class="pill fx" data-act="net"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>Home-5G</div>
+      <div class="pill round fx" data-act="set" aria-label="桌面设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg></div>
+    </div>
+  </div>
+  <div id="wrap"><div id="track"><div id="cursor"><div class="plate"></div></div><div id="items"></div></div></div>
+  <div id="ov"><div class="ovhead"><h2>板块总览</h2><div id="sort"></div></div><div id="minis"></div></div>
+  <div id="dim"></div>
+  <div id="list" class="pop"></div>
+  <div id="sheet" class="pop"></div>
+  <div id="app"></div>
+  <div id="hint"></div>
+  <div id="toast"></div>
+</div></div>
+
+<div id="deck">
+  <div class="ttl"><b>TileYourTV 启动器示意</b>1920 × 1080 · 键盘或右侧按键当遥控器</div>
+  <div class="keys">
+    <button class="k" data-k="back">返回</button>
+    <button class="k" data-k="home">主页</button>
+    <div class="pad">
+      <span></span><button class="k" data-k="up" aria-label="上">▲</button><span></span>
+      <button class="k" data-k="left" aria-label="左">◀</button><button class="k ok" data-k="ok">OK</button><button class="k" data-k="right" aria-label="右">▶</button>
+      <span></span><button class="k" data-k="down" aria-label="下">▼</button><span></span>
+    </div>
+    <button class="k" data-k="menu">菜单</button>
+    <button class="k" data-k="gallery">图标总表</button>
+  </div>
+  <div class="lg">
+    <span><kbd>← ↑ ↓ →</kbd>移动高亮块，到边翻板块</span><span><kbd>Enter</kbd>打开 · 按住 = 长按</span>
+    <span><kbd>Esc</kbd>返回</span><span><kbd>H</kbd>主页</span><span><kbd>M</kbd>板块总览</span><span><kbd>I</kbd>图标总表</span>
+  </div>
+</div>
+<div id="gallery"></div>
+
+<script>
+/* =====================================================================
+   一、图标：每个图标是一件没有底板的实物，用带材质和滤镜的 SVG 画成，载入时各渲染一次成 512px 位图，
+   之后桌面、总览、打开动画全部只是贴图。
+   ===================================================================== */
+const deg=Math.PI/180;
+const P=(cx,cy,r,a)=>[(cx+r*Math.sin(a*deg)).toFixed(1),(cy-r*Math.cos(a*deg)).toFixed(1)];
+const stop=(s,i,n)=>{let o=n>1?i/(n-1):0,c=s;if(Array.isArray(s)){o=s[0];c=s[1]}return `<stop offset="${o}" stop-color="${c}"/>`};
+const stops=s=>s.map((x,i)=>stop(x,i,s.length)).join('');
+const vg=(id,...s)=>`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops(s)}</linearGradient>`;
+const hg=(id,...s)=>`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">${stops(s)}</linearGradient>`;
+const dg=(id,...s)=>`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops(s)}</linearGradient>`;
+const ug=(id,x1,y1,x2,y2,...s)=>`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(s)}</linearGradient>`;
+const rg=(id,cx,cy,r,...s)=>`<radialGradient id="${id}" cx="${cx}" cy="${cy}" r="${r}">${stops(s)}</radialGradient>`;
+const D=(...a)=>`<defs>${a.join('')}</defs>`;
+const shadowF=(id,sd,dy,k,merge)=>`<filter id="${id}" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${sd}"/><feOffset dy="${dy}"/><feComponentTransfer><feFuncA type="linear" slope="${k}"/></feComponentTransfer>${merge?'<feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>':''}</filter>`;
+const litF=(id,sd,dy,k,bb,ss)=>`<filter id="${id}" x="-40%" y="-40%" width="180%" height="190%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${sd}"/><feOffset dy="${dy}"/><feComponentTransfer result="shadow"><feFuncA type="linear" slope="${k}"/></feComponentTransfer>
+<feGaussianBlur in="SourceAlpha" stdDeviation="${bb}" result="bump"/>
+<feDiffuseLighting in="bump" surfaceScale="${ss}" diffuseConstant="1.16" lighting-color="#fff" result="df"><feDistantLight azimuth="250" elevation="60"/></feDiffuseLighting>
+<feComposite in="SourceGraphic" in2="df" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="lit"/>
+<feSpecularLighting in="bump" surfaceScale="${ss}" specularConstant=".6" specularExponent="34" lighting-color="#fff" result="sp"><feDistantLight azimuth="250" elevation="48"/></feSpecularLighting>
+<feComposite in="sp" in2="lit" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="both"/><feComposite in="both" in2="SourceAlpha" operator="in" result="obj"/>
+<feMerge><feMergeNode in="shadow"/><feMergeNode in="obj"/></feMerge></filter>`;
+const texF=(id,freq,oct,seed)=>`<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="${oct}" seed="${seed}"/><feColorMatrix values="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="table" tableValues="1 0 1"/></feComponentTransfer></filter>`;
+
+/* 所有图标共用的材质：金属、旋钮、黄铜、受光、投影、内凹、拉丝、木纹、皮纹、细颗粒 */
+const DEFS=D(
+  vg('mtl','#fbfcfd',[.45,'#d3d8de'],[.55,'#b9bfc7'],'#868d97'),
+  dg('mtl2','#f4f6f8',[.5,'#a9b0b9'],'#646b75'),
+  `<linearGradient id="mtlR" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#eef1f4"/><stop offset=".5" stop-color="#a3aab3"/><stop offset="1" stop-color="#5d646e"/></linearGradient>`,
+  hg('mtlH','#6f7680',[.28,'#f7f8f9'],[.5,'#c5cad1'],[.78,'#8b929b'],'#5d646e'),
+  rg('kn',.35,.3,.8,'#ffffff',[.5,'#c8ccd3'],'#6d737c'),
+  vg('gold','#fff1b3',[.5,'#e3b23c'],'#9c6f12'),
+  vg('bevel','rgba(255,255,255,.7)',[.5,'rgba(255,255,255,0)'],'rgba(0,0,0,.3)'),
+  vg('shade',[.55,'rgba(0,0,0,0)'],[1,'rgba(0,0,0,.2)']),
+  vg('faceL','rgba(255,255,255,.26)',[.5,'rgba(255,255,255,0)'],[.6,'rgba(0,0,0,0)'],'rgba(0,0,0,.14)'),
+  vg('rim','rgba(255,255,255,.85)',[.4,'rgba(255,255,255,0)'],[.7,'rgba(0,0,0,0)'],'rgba(0,0,0,.3)'),
+  hg('sideL','rgba(0,0,0,.35)',[.2,'rgba(0,0,0,0)'],[.8,'rgba(0,0,0,0)'],'rgba(0,0,0,.35)'),
+  `<clipPath id="bc"><rect x="14" y="9" width="100" height="100" rx="24"/></clipPath>`,
+  shadowF('bsh',4.2,6,.5,false), litF('sh',1.6,2.2,.42,1,3), litF('shL',3.4,5,.42,1.9,4.5), litF('bv',.01,0,0,2.4,5.5), shadowF('shS',.7,1,.55,true),
+  `<filter id="ins" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feComponentTransfer in="SourceAlpha" result="inv"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer><feGaussianBlur in="inv" stdDeviation="1.6"/><feOffset dy="1.8" result="o"/><feComposite in="o" in2="SourceAlpha" operator="in"/><feComponentTransfer result="s"><feFuncA type="linear" slope=".7"/></feComponentTransfer><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="s"/></feMerge></filter>`,
+  `<filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter><filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter><filter id="b4" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4.5"/></filter>`,
+  texF('tGrain','1.1',2,7), texF('tBrush','.004 .9',2,3), texF('tWood','.018 .32',3,11), texF('tLeather','.85',2,5)
+);
+/* 一块有厚度的板：落地阴影、侧壁、正面、材质、受光、棱边。尺寸和圆角随物件而定，不是统一底板 */
+function slab(x,y,w,h,r,face,side,o={}){const d=o.d??5;
+  return `<clipPath id="k"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>
+  <rect x="${x+1}" y="${y+3}" width="${w-2}" height="${h}" rx="${r}" filter="url(#bsh)"/>
+  <rect x="${x}" y="${y+d}" width="${w}" height="${h}" rx="${r}" fill="${side}"/><rect x="${x}" y="${y+d}" width="${w}" height="${h}" rx="${r}" fill="url(#sideL)"/>
+  <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${face}" filter="url(#bv)"/>${o.tex?`<g clip-path="url(#k)"><rect x="${x}" y="${y}" width="${w}" height="${h}" filter="url(#${o.tex})" opacity="${o.to??.3}"/></g>`:''}
+  <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#faceL)" opacity=".55"/>`}
+const rim=(x,y,w,h,r)=>`<rect x="${x+.6}" y="${y+.6}" width="${w-1.2}" height="${h-1.2}" rx="${r-.6}" fill="none" stroke="url(#rim)" stroke-width="1.2"/>`;
+/* 把一组图形绕 (cx,cy) 放大并摆到画面中央 */
+const O=(art,s,cx=64,cy=59,tx=64,ty=64)=>`<g transform="translate(${tx} ${ty}) scale(${s}) translate(${-cx} ${-cy})">${art}</g>`;
+const knob=(cx,cy,r,a=0)=>`<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#kn)" filter="url(#shS)"/><circle cx="${cx}" cy="${cy}" r="${(r*.62).toFixed(1)}" fill="none" stroke="rgba(0,0,0,.13)" stroke-width=".6"/><path d="M${cx} ${cy-r+1.3}V${(cy-r*.3).toFixed(1)}" stroke="#4d535b" stroke-width="1.5" stroke-linecap="round" transform="rotate(${a} ${cx} ${cy})"/>`;
+const star4=(cx,cy,s)=>{const k=s*.16;return `M${cx} ${cy-s}Q${cx+k} ${cy-k} ${cx+s} ${cy}Q${cx+k} ${cy+k} ${cx} ${cy+s}Q${cx-k} ${cy+k} ${cx-s} ${cy}Q${cx-k} ${cy-k} ${cx} ${cy-s}Z`};
+function ticks(cx,cy,n,r1,r2long,r2short,every,colL,colS,wL,wS){let s='';for(let i=0;i<n;i++){const a=i*360/n,long=i%every===0;const [x1,y1]=P(cx,cy,r1,a),[x2,y2]=P(cx,cy,long?r2long:r2short,a);
+  s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${long?colL:colS}" stroke-width="${long?wL:wS}" stroke-linecap="round"/>`}return s}
+function gearPath(cx,cy,n,ro,ri){const step=360/n;let d='';for(let i=0;i<n;i++){const a=i*step;const pts=[P(cx,cy,ri,a),P(cx,cy,ro,a+step*.14),P(cx,cy,ro,a+step*.46),P(cx,cy,ri,a+step*.6)];d+=(i?'L':'M')+pts.map(p=>p.join(' ')).join('L')}return d+'Z'}
+function star(cx,cy,ro,ri){const pts=[];for(let i=0;i<10;i++)pts.push(P(cx,cy,i%2?ri:ro,i*36).join(','));return pts.join(' ')}
+const now=new Date(), WK='日一二三四五六';
+
+/* 每个图标都是一件实物，轮廓就是物件自己的轮廓，没有统一底板 */
+const ICON={
+/* ---- 直播：胡桃木电视机 ---- */
+tv:()=>D(vg('f','#c07a43','#8a5127'),rg('s',.4,.35,.8,'#b5ecff',[.45,'#3f97d8'],'#0b2343'),vg('bz','#3a2a20','#17100b'))+`
+  <g stroke="#c3c8cf" stroke-width="2.6" stroke-linecap="round" filter="url(#shS)"><path d="M64 32L42 8M64 32L90 10"/></g><circle cx="42" cy="8" r="3.6" fill="url(#kn)"/><circle cx="90" cy="10" r="3.6" fill="url(#kn)"/>
+  <rect x="24" y="108" width="14" height="11" rx="2" fill="#3e2410"/><rect x="90" y="108" width="14" height="11" rx="2" fill="#3e2410"/>`+slab(8,30,112,80,17,'url(#f)','#4a2a14',{tex:'tWood',to:.5})+`
+  <rect x="16" y="39" width="72" height="64" rx="13" fill="rgba(255,255,255,.3)"/><rect x="16" y="38" width="72" height="64" rx="13" fill="url(#bz)"/>
+  <rect x="20" y="42" width="64" height="56" rx="10" fill="url(#s)" filter="url(#ins)"/><path d="M23 60Q24 46 37 45H64L25 84Z" fill="rgba(255,255,255,.17)"/>
+  ${knob(103.5,51,8,0)}${knob(103.5,72,8,48)}
+  ${[88,92.5,97].map(y=>`<path d="M96 ${y}H111" stroke="rgba(40,18,4,.6)" stroke-width="2" stroke-linecap="round"/><path d="M96 ${y+1.2}H111" stroke="rgba(255,255,255,.22)" stroke-width=".8" stroke-linecap="round"/>`).join('')}`,
+
+/* ---- 影视：场记板，拍板半张开 ---- */
+clapper:()=>D(vg('f','#454952','#1b1d22'))+slab(10,44,108,70,7,'url(#f)','#0b0c0f',{tex:'tGrain',to:.22})+`
+  <g clip-path="url(#k)"><rect x="10" y="44" width="108" height="12" fill="#efefec"/>
+  ${[0,1,2,3,4,5,6].map(i=>{const x=6+i*17;return `<polygon points="${x},44 ${x+9},44 ${x+15},56 ${x+6},56" fill="#1c1e23"/>`}).join('')}<rect x="10" y="56" width="108" height="3" fill="rgba(0,0,0,.4)"/></g>
+  <g transform="rotate(-13 14 43)" filter="url(#sh)"><rect x="10" y="29" width="108" height="13" rx="2.5" fill="#f6f6f3"/>
+  ${[0,1,2,3,4,5].map(i=>{const x=13+i*17;return `<polygon points="${x+6},29 ${x+15},29 ${x+9},42 ${x},42" fill="#1c1e23"/>`}).join('')}<rect x="10" y="29" width="108" height="3.6" rx="1.8" fill="rgba(255,255,255,.35)"/></g>
+  <circle cx="16" cy="43.5" r="4.6" fill="url(#kn)" filter="url(#shS)"/><circle cx="16" cy="43.5" r="1.5" fill="#555"/>
+  <g stroke="rgba(255,255,255,.4)" stroke-width="1"><path d="M18 76H110M18 94H110M64 76V110"/></g>
+  <g fill="rgba(255,255,255,.86)" font-family="'Marker Felt','Chalkboard SE','Comic Sans MS',sans-serif" font-size="8.5"><text x="20" y="70">TILE · TV</text><text x="20" y="89">场 3</text><text x="69" y="89">镜 7</text><text x="20" y="106">次 2</text><text x="69" y="106">日 / 外</text></g>`,
+
+/* ---- 音乐：白瓷唱机，唱片嵌在机身里 ---- */
+turntable:()=>D(vg('f','#ffffff','#e3e6ea'),rg('v',.5,.5,.5,'#34343a',[.6,'#17171a'],'#0a0a0b'),rg('l',.4,.35,.7,'#ff6a5f','#b3150f'))+slab(9,7,110,108,31,'url(#f)','#aab0b8',{d:6})+`
+  <circle cx="64" cy="62.2" r="43" fill="rgba(255,255,255,.95)"/><circle cx="64" cy="61" r="42.4" fill="url(#v)" filter="url(#ins)"/>
+  <g fill="none" stroke="rgba(255,255,255,.07)" stroke-width=".8">${[38,34,30,26,22].map(r=>`<circle cx="64" cy="61" r="${r}"/>`).join('')}</g>
+  <path d="M64 61L27.3 39.8A42.4 42.4 0 0 1 42.8 24.3Z" fill="rgba(255,255,255,.12)"/><path d="M64 61L100.7 82.2A42.4 42.4 0 0 1 85.2 97.7Z" fill="rgba(255,255,255,.08)"/>
+  <circle cx="64" cy="61" r="15" fill="url(#l)"/><circle cx="64" cy="61" r="15" fill="none" stroke="rgba(255,255,255,.3)" stroke-width=".7"/><circle cx="64" cy="61" r="10" fill="none" stroke="rgba(0,0,0,.18)" stroke-width=".7"/>
+  <circle cx="64" cy="61" r="2.6" fill="#1a1a1c"/>`,
+
+/* ---- 相册：两张叠放的拍立得 ---- */
+photos:()=>D(vg('a','#ffbe72',[.6,'#ff6c5c'],'#7a3b8f'),vg('s','#5db8ff','#d8f0ff'),vg('h','#5cbb6d','#2a7540'))+O(`
+  <g transform="rotate(-11 64 59)" filter="url(#sh)"><rect x="30" y="22" width="56" height="66" rx="2" fill="#ece8df"/><rect x="34" y="26" width="48" height="46" fill="url(#a)"/><circle cx="58" cy="58" r="7" fill="#ffe08a" opacity=".9"/><path d="M34 72V63Q46 57 58 64Q70 58 82 63V72Z" fill="#3a2949"/></g>
+  <g transform="rotate(7 64 59)" filter="url(#sh)"><rect x="38" y="24" width="56" height="66" rx="2" fill="#fdfdfb"/><rect x="42" y="28" width="48" height="46" fill="url(#s)"/><circle cx="79" cy="39" r="5" fill="#ffd54a"/>
+  <path d="M42 74V61L55 48L65.5 59L72 53L90 68.5V74Z" fill="url(#h)"/><path d="M42 28H90V41Q64 36 42 49Z" fill="rgba(255,255,255,.16)"/><rect x="38" y="24" width="56" height="66" rx="2" fill="none" stroke="rgba(0,0,0,.08)" stroke-width=".6"/></g>`,1.3,62,56),
+
+/* ---- 投屏：小投影仪 ---- */
+projector:()=>D(vg('f','#ffffff','#cfd4db'),rg('l',.4,.35,.75,'#6d93c2',[.6,'#1e3350'],'#0a111c'))+`
+  <rect x="22" y="102" width="14" height="10" rx="3" fill="#717883"/><rect x="92" y="102" width="14" height="10" rx="3" fill="#717883"/>`+slab(6,32,116,70,20,'url(#f)','#8f96a0',{tex:'tGrain',to:.12})+`
+  <circle cx="42" cy="67" r="28" fill="url(#mtl)" filter="url(#sh)"/><circle cx="42" cy="67" r="23.5" fill="#1a1f27"/>
+  <circle cx="42" cy="67" r="20" fill="none" stroke="#2c323c" stroke-width="1.2"/><circle cx="42" cy="67" r="16.8" fill="url(#l)" filter="url(#ins)"/>
+  <ellipse cx="47" cy="73" rx="7" ry="4" fill="rgba(160,120,255,.22)"/>
+  <ellipse cx="35.6" cy="59.6" rx="6" ry="3.6" fill="rgba(255,255,255,.75)" transform="rotate(-30 35.6 59.6)"/><circle cx="49.3" cy="75.3" r="2.2" fill="rgba(150,210,255,.85)"/>
+  ${[52,58,64,70,76,82].map(y=>`<path d="M80 ${y}H110" stroke="#a7aeb8" stroke-width="2.2" stroke-linecap="round"/><path d="M80 ${y+1.2}H110" stroke="#fff" stroke-width=".7" stroke-linecap="round"/>`).join('')}
+  <circle cx="108" cy="42" r="4" fill="#35d278" opacity=".3" filter="url(#b1)"/><circle cx="108" cy="42" r="2" fill="#35d278"/>`,
+
+/* ---- 游戏 ---- */
+gamepad:()=>D(vg('b','#5d6370','#15171c'),rg('st',.4,.3,.8,'#555b67','#0e0f13'))+`
+  <g filter="url(#shL)"><g transform="translate(64 64) scale(.62) translate(-100 -116)">
+  <path d="M58 60H142C170 60 184 88 188 122C192 156 178 172 162 170C148 168 140 150 130 140H70C60 150 52 168 38 170C22 172 8 156 12 122C16 88 30 60 58 60Z" fill="url(#b)"/>
+  <path d="M58 62H142C160 62 172 72 178 88Q100 70 22 88C28 72 40 62 58 62Z" fill="rgba(255,255,255,.17)"/>
+  <rect x="48" y="98" width="30" height="11" rx="2.5" fill="#0d0e11"/><rect x="57.5" y="88.5" width="11" height="30" rx="2.5" fill="#0d0e11"/><path d="M59 90H67V99" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="1.5"/>
+  ${[[140,88,'#ffc93c'],[155,103,'#ff4f4f'],[140,118,'#35c96b'],[125,103,'#3c8bff']].map(([x,y,c])=>`<circle cx="${x}" cy="${y}" r="8" fill="${c}"/><circle cx="${x}" cy="${y}" r="8" fill="url(#shade)"/><ellipse cx="${x-2}" cy="${y-3}" rx="3.5" ry="2.2" fill="rgba(255,255,255,.6)"/>`).join('')}
+  <rect x="86" y="88" width="12" height="6" rx="3" fill="#2d3139"/><rect x="104" y="88" width="12" height="6" rx="3" fill="#2d3139"/>
+  <circle cx="82" cy="134" r="14" fill="#0b0c0f"/><circle cx="82" cy="134" r="10" fill="url(#st)"/><circle cx="118" cy="134" r="14" fill="#0b0c0f"/><circle cx="118" cy="134" r="10" fill="url(#st)"/></g></g>`,
+
+/* ---- 浏览器：指南针 ---- */
+compass:()=>D(rg('cf',.5,.4,.65,'#ffffff','#e0e5eb'))+`
+  <circle cx="64" cy="62" r="58" fill="url(#mtl2)" filter="url(#shL)"/><circle cx="64" cy="62" r="57.4" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1"/>
+  <g transform="translate(64 62) scale(.705) translate(-100 -100)"><circle cx="100" cy="100" r="74" fill="#454b55"/><circle cx="100" cy="100" r="70" fill="url(#cf)"/>
+  ${ticks(100,100,72,64,52,58,9,'#5c6370','#9aa1ab',3,1.4)}
+  <g font-size="17" font-weight="700" text-anchor="middle" fill="#4a505a" font-family="Helvetica,Arial,sans-serif"><text x="100" y="47" fill="#d6342b">N</text><text x="154" y="106">E</text><text x="100" y="164">S</text><text x="46" y="106">W</text></g>
+  <g transform="rotate(32 100 100)" filter="url(#shS)"><polygon points="100,44 110,100 90,100" fill="#e3382e"/><polygon points="100,44 100,100 90,100" fill="#b51d15"/><polygon points="100,156 110,100 90,100" fill="#f1f3f6"/><polygon points="100,156 100,100 90,100" fill="#c3c9d1"/></g>
+  <circle cx="100" cy="100" r="8" fill="url(#kn)"/><path d="M42 84A60 60 0 0 1 128 38Q86 52 56 108Z" fill="rgba(255,255,255,.42)"/></g>`,
+
+/* ---- 应用商店：牛皮纸袋 ---- */
+bag:()=>D(vg('k2','#ecc998','#b6864d'))+`
+  <g filter="url(#shL)"><g transform="translate(64 62) scale(.66) translate(-100 -106)">
+  <path d="M36 62H164L173 178H27Z" fill="url(#k2)"/><path d="M150 62H164L173 178H158Z" fill="rgba(90,55,20,.22)"/><path d="M36 62H50L42 178H27Z" fill="rgba(255,255,255,.14)"/>
+  <rect x="36" y="62" width="128" height="13" fill="rgba(255,255,255,.22)"/><circle cx="74" cy="72" r="3.4" fill="#5a3a1a"/><circle cx="126" cy="72" r="3.4" fill="#5a3a1a"/>
+  <path d="M74 72C72 26 128 26 126 72" fill="none" stroke="#7b5128" stroke-width="5.5" stroke-linecap="round"/><path d="M74 72C72 26 128 26 126 72" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="100" cy="126" r="28" fill="#fbfbf8"/><circle cx="100" cy="126" r="24" fill="none" stroke="#e0342b" stroke-width="2.5"/><polygon points="${star(100,126,14,6)}" fill="#e0342b"/></g></g>`,
+
+/* ---- 文件 ---- */
+folder:()=>D(vg('fb','#d7a246','#a26e1c'),vg('ff','#f8d27c','#d39837'))+`
+  <g filter="url(#shL)"><g transform="translate(64 62) scale(.66) translate(-100 -106)">
+  <path d="M24 50Q24 40 34 40H76Q83 40 87 46L93 54H166Q176 54 176 64V160Q176 170 166 170H34Q24 170 24 160Z" fill="url(#fb)"/>
+  <rect x="40" y="48" width="116" height="92" rx="3" fill="#ecebe7" transform="rotate(-5 98 94)"/>
+  <g transform="rotate(3 104 98)"><rect x="46" y="54" width="116" height="92" rx="3" fill="#ffffff"/><g stroke="#c8cdd5" stroke-width="2.2"><path d="M60 72H146M60 83H146M60 94H126"/></g></g>
+  <path d="M18 86Q18 78 26 78H174Q182 78 182 86L175 162Q174 172 164 172H36Q26 172 25 162Z" fill="url(#ff)"/>
+  <path d="M27 79.5H173" stroke="rgba(255,255,255,.7)" stroke-width="2"/><path d="M86 98H114" stroke="rgba(120,80,20,.35)" stroke-width="5" stroke-linecap="round"/></g></g>`,
+
+/* ---- 日历：台历，日期取当天 ---- */
+calendar:()=>D(vg('f','#ffffff','#e6e9ee'),vg('hd','#ff6c60','#cc281e'))+slab(14,20,100,94,10,'url(#f)','#b3b9c2',{tex:'tGrain',to:.1,d:6})+`
+  <g clip-path="url(#k)"><rect x="14" y="20" width="100" height="27" fill="url(#hd)"/><rect x="14" y="47" width="100" height="2.2" fill="rgba(0,0,0,.14)"/><rect x="14" y="20" width="100" height="4.5" fill="rgba(255,255,255,.25)"/>
+  <path d="M14 107.5H114M14 110.5H114" stroke="rgba(0,0,0,.09)" stroke-width=".8"/></g>${rim(14,20,100,94,10)}
+  <ellipse cx="42" cy="28" rx="4.4" ry="2.6" fill="rgba(0,0,0,.4)"/><ellipse cx="86" cy="28" rx="4.4" ry="2.6" fill="rgba(0,0,0,.4)"/>
+  <rect x="39.4" y="10" width="5.2" height="20" rx="2.6" fill="url(#mtlH)" filter="url(#shS)"/><rect x="83.4" y="10" width="5.2" height="20" rx="2.6" fill="url(#mtlH)" filter="url(#shS)"/>
+  <text x="64" y="42" text-anchor="middle" font-size="11.5" font-weight="600" fill="#fff" font-family="'PingFang SC','Helvetica Neue',sans-serif">星期${WK[now.getDay()]}</text>
+  <text x="64" y="97" text-anchor="middle" font-size="52" font-weight="700" fill="#2b2f36" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif">${now.getDate()}</text>`,
+
+/* ---- 时钟：白瓷座钟，深色表盘凹进去 ---- */
+clock:()=>D(vg('f','#ffffff','#e3e6ea'),rg('ck',.5,.35,.75,'#55595f','#2a2c30'))+slab(9,7,110,108,31,'url(#f)','#aab0b8',{d:6})+`
+  <circle cx="64" cy="62.2" r="43" fill="rgba(255,255,255,.95)"/><circle cx="64" cy="61" r="42.4" fill="url(#ck)" filter="url(#ins)"/>
+  <g filter="url(#shS)" stroke="#fbfbfb" stroke-linecap="round"><path d="M64 61L42 44" stroke-width="5.6"/><path d="M64 61L93 50" stroke-width="4.4"/></g>
+  <path d="M64 53V92" stroke="#e5484d" stroke-width="1.3" stroke-linecap="round"/><circle cx="64" cy="61" r="4.6" fill="#fbfbfb" filter="url(#shS)"/><circle cx="64" cy="61" r="1.7" fill="#e5484d"/>`,
+
+/* ---- 天气 ---- */
+weather:()=>D(rg('wg',.5,.5,.5,'rgba(255,226,110,.7)','rgba(255,226,110,0)'),rg('ws',.4,.35,.7,'#fff5ad',[.55,'#ffc21a'],'#ff8a00'),vg('wc','#ffffff','#c5d1e0'))+`
+  <g transform="translate(64 64) scale(.68) translate(-104 -89)"><circle cx="126" cy="72" r="66" fill="url(#wg)"/>
+  <g filter="url(#shL)">${Array.from({length:12},(_,i)=>`<rect x="122.5" y="16" width="7" height="16" rx="3.5" fill="#ffd24a" transform="rotate(${i*30} 126 72)"/>`).join('')}
+  <circle cx="126" cy="72" r="38" fill="url(#ws)"/></g>
+  <g filter="url(#shL)"><path d="M52 162C30 162 20 146 24 132C28 117 42 110 56 114C60 94 78 84 96 88C112 72 142 78 148 100C166 100 180 114 178 134C176 152 162 162 146 162Z" fill="url(#wc)"/></g>
+  <path d="M30 128C34 118 44 114 56 117M98 92C110 82 132 84 142 100" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="3" stroke-linecap="round"/></g>`,
+
+/* ---- 设置：金属齿轮 ---- */
+gear:()=>D(rg('gh',.5,.5,.5,'#2a2e35','#4a505a'))+`
+  <g filter="url(#shL)"><g transform="translate(64 63) scale(.69) translate(-100 -100)">
+  <path d="${gearPath(100,100,14,82,68)}" fill="url(#mtl2)" stroke="rgba(0,0,0,.22)" stroke-width="1.5"/>
+  <circle cx="100" cy="100" r="58" fill="url(#mtlR)"/><circle cx="100" cy="100" r="50" fill="url(#mtl2)"/>
+  ${Array.from({length:6},(_,i)=>{const [x,y]=P(100,100,32,i*60);return `<circle cx="${x}" cy="${y}" r="9" fill="url(#gh)"/>`}).join('')}
+  <circle cx="100" cy="100" r="16" fill="url(#kn)"/><circle cx="100" cy="100" r="6" fill="#2a2e35"/></g></g>`,
+
+/* ---- HDMI：插头 ---- */
+hdmi:n=>D(vg('hb','#4a4f59','#131519'))+`
+  <g filter="url(#shL)"><g transform="translate(64 60) scale(.6) translate(-106 -116)">
+  <path d="M100 156C100 182 132 186 156 204" fill="none" stroke="#121418" stroke-width="22" stroke-linecap="round"/>
+  <path d="M95 158C96 178 120 186 140 198" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3" stroke-linecap="round"/>
+  <rect x="84" y="140" width="32" height="26" rx="7" fill="#22252b"/>
+  <path d="M68 84V42Q68 34 76 34H124Q132 34 132 42V84Z" fill="url(#mtl)"/><path d="M76 44H124V58L116 67H84L76 58Z" fill="#17191d"/>
+  <path d="M82 50H118" stroke="#d8b13c" stroke-width="3.5" stroke-dasharray="2.2 2"/>
+  <rect x="56" y="80" width="88" height="72" rx="13" fill="url(#hb)"/><rect x="57" y="81" width="86" height="70" rx="12" fill="none" stroke="url(#bevel)" stroke-width="1.5" opacity=".6"/>
+  <text x="100" y="105" text-anchor="middle" font-size="14" font-weight="700" letter-spacing="2" fill="rgba(255,255,255,.55)" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif">HDMI</text>
+  <text x="100" y="140" text-anchor="middle" font-size="32" font-weight="700" fill="rgba(255,255,255,.9)" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif">${n}</text></g></g>`,
+
+/* ---- AV：红白黄三根莲花插头 ---- */
+av:()=>D(hg('jy','#a87c00',[.35,'#ffe774'],[.6,'#e8b400'],'#7d5c00'),hg('jw','#9aa0a8',[.35,'#ffffff'],[.6,'#dfe3e8'],'#858b94'),hg('jr','#8f120c',[.35,'#ff8a80'],[.6,'#dc2c22'],'#6e0b07'))+`
+  <g filter="url(#shL)">${[[28,'jy'],[64,'jw'],[100,'jr']].map(([x,g])=>`<rect x="${x-5}" y="92" width="10" height="28" rx="3" fill="#1d1f23"/>
+  <rect x="${x-3}" y="5" width="6" height="18" rx="3" fill="url(#mtlH)"/><rect x="${x-8.5}" y="18" width="17" height="26" rx="3" fill="url(#mtlH)"/>
+  <path d="M${x-8.5} 26H${x+8.5}M${x-8.5} 31H${x+8.5}" stroke="rgba(0,0,0,.22)" stroke-width=".8"/>
+  <rect x="${x-12}" y="40" width="24" height="58" rx="7" fill="url(#${g})"/><rect x="${x-12}" y="40" width="24" height="58" rx="7" fill="url(#shade)"/>
+  <rect x="${x-12}" y="43" width="24" height="3.6" fill="rgba(255,255,255,.3)"/>
+  ${[58,63,68,73,78,83].map(y=>`<path d="M${x-12} ${y}H${x+12}" stroke="rgba(0,0,0,.2)" stroke-width="1"/>`).join('')}`).join('')}</g>`,
+
+/* ---- 全部应用：三层抽屉柜 ---- */
+drawer:()=>D(vg('f','#c98f52','#93602c'),vg('d','#e9bf84','#bd8748'))+slab(14,8,100,106,6,'url(#f)','#4e2f12',{tex:'tWood',to:.45})+
+  [14,47,80].map(y=>`<rect x="20" y="${y+1}" width="88" height="28" rx="3.5" fill="rgba(255,255,255,.3)"/><rect x="20" y="${y}" width="88" height="28" rx="3.5" fill="#553211"/>
+  <rect x="21.2" y="${y+1.2}" width="85.6" height="25.2" rx="2.6" fill="url(#d)"/><path d="M24 ${y+2.2}H104" stroke="rgba(255,255,255,.55)" stroke-width=".8"/>`).join('')+
+  `<g clip-path="url(#k)"><rect x="14" y="8" width="100" height="106" filter="url(#tWood)" opacity=".3"/></g>`+
+  [14,47,80].map(y=>`<rect x="52" y="${y+10.5}" width="24" height="7" rx="3.5" fill="url(#gold)" filter="url(#shS)"/><rect x="54.5" y="${y+11.6}" width="19" height="1.6" rx=".8" fill="rgba(255,255,255,.65)"/>`).join(''),
+
+/* ---- 没有专属图标的应用：白瓷圆章里压进它自己的图标 ---- */
+badge:()=>D(vg('f','#ffffff','#dfe3e8'),vg('g','#1fd083','#0b8f55'))+`
+  <circle cx="64" cy="62" r="57" fill="url(#f)" filter="url(#shL)"/><circle cx="64" cy="62" r="56.4" fill="none" stroke="url(#rim)" stroke-width="1.2"/>
+  <circle cx="64" cy="62" r="46" fill="url(#g)" filter="url(#ins)"/>
+  <path d="M53 43L85 62L53 81Z" fill="#fff" stroke="#fff" stroke-width="4.5" stroke-linejoin="round" filter="url(#shS)"/>`,
+
+/* ---- U 盘 ---- */
+usb:()=>D(vg('b','#62b0ff','#1f6fe0'))+O(`
+  <g transform="rotate(45 64 59)" filter="url(#shL)"><rect x="53" y="14" width="22" height="24" rx="2" fill="url(#mtlH)"/>
+  <rect x="57" y="20" width="5" height="5.5" rx=".8" fill="#4d535b"/><rect x="66" y="20" width="5" height="5.5" rx=".8" fill="#4d535b"/>
+  <rect x="47" y="36" width="34" height="62" rx="8" fill="url(#b)"/><rect x="47" y="36" width="34" height="7" rx="3" fill="rgba(0,0,0,.2)"/>
+  <rect x="49.5" y="45" width="3.6" height="46" rx="1.8" fill="rgba(255,255,255,.3)"/><circle cx="64" cy="87" r="4.4" fill="#16306a"/><circle cx="64" cy="87.8" r="3.2" fill="#0d1a3a"/>
+  <circle cx="64" cy="53" r="2.2" fill="#c9ffd8"/></g>`,1.3,64,56),
+
+/* ---- 网络：路由器 ---- */
+wifi:()=>D(vg('f','#ffffff','#d3d8df'),hg('rb','#4d515a',[.5,'#1c1e23'],'#0e0f12'),ug('w',0,22,0,60,'#7cc4ff','#1f6fe0'))+`
+  <g filter="url(#sh)"><rect x="19" y="22" width="7.5" height="54" rx="3.7" fill="url(#rb)" transform="rotate(-9 22.7 76)"/><rect x="101.5" y="22" width="7.5" height="54" rx="3.7" fill="url(#rb)" transform="rotate(9 105.3 76)"/></g>
+  <g filter="url(#sh)"><g fill="none" stroke="url(#w)" stroke-width="7.5" stroke-linecap="round"><path d="M38.5 36.5A36 36 0 0 1 89.5 36.5"/><path d="M47 45A24 24 0 0 1 81 45"/><path d="M55.5 53.5A12 12 0 0 1 72.5 53.5"/></g></g>`
+  +slab(8,68,112,38,13,'url(#f)','#8f96a0',{tex:'tGrain',to:.12})+`
+  ${[26,37,48].map(x=>`<circle cx="${x}" cy="87" r="4.5" fill="#35d278" opacity=".3" filter="url(#b1)"/><circle cx="${x}" cy="87" r="2.3" fill="#35d278"/>`).join('')}
+  <path d="M74 83H108M74 91H108" stroke="#a7aeb8" stroke-width="2.2" stroke-linecap="round"/><path d="M74 84.2H108M74 92.2H108" stroke="#fff" stroke-width=".7" stroke-linecap="round"/>`,
+
+/* ---- 遥控与配件 ---- */
+remote:()=>D(hg('rb','#4d515a',[.5,'#1c1e23'],'#0e0f12'))+O(`
+  <g transform="rotate(22 64 59)" filter="url(#shL)"><rect x="47" y="13" width="34" height="92" rx="14" fill="url(#rb)"/>
+  <rect x="48" y="14" width="32" height="90" rx="13" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1"/><circle cx="64" cy="23" r="3" fill="#e5484d"/>
+  <circle cx="64" cy="43" r="12.5" fill="#2a2d33"/><circle cx="64" cy="43" r="12.5" fill="none" stroke="rgba(255,255,255,.2)" stroke-width=".8"/><circle cx="64" cy="43" r="5.5" fill="url(#mtl2)"/>
+  ${[[64,34.5],[72.5,43],[64,51.5],[55.5,43]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.1" fill="#9aa1ab"/>`).join('')}
+  ${[[57,64],[71,64],[57,76],[71,76]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4.2" fill="#34383f" stroke="rgba(255,255,255,.14)" stroke-width=".7"/>`).join('')}
+  <rect x="58.5" y="84" width="11" height="14" rx="5.5" fill="#34383f" stroke="rgba(255,255,255,.14)" stroke-width=".7"/></g>`,1.2),
+
+/* ---- 清理：扫帚 ---- */
+broom:()=>D(hg('wd','#e8be82',[.5,'#c08a47'],'#9a672b'),hg('br','#ffe69a',[.5,'#f4c145'],'#cf9418'),vg('rd','#f0554f','#b3211c'))+O(`
+  <g transform="rotate(35 64 59)" filter="url(#shL)"><rect x="61" y="8" width="6" height="58" rx="3" fill="url(#wd)"/>
+  <path d="M52 72H76L85 104Q64 110 43 104Z" fill="url(#br)"/>
+  <g stroke="#a87717" stroke-width="1" opacity=".6" fill="none"><path d="M58 74L51 105M64 74V107M70 74L77 105M55 74L46.5 104M73 74L81.5 104"/></g>
+  <rect x="52" y="62" width="24" height="11" rx="2.5" fill="url(#rd)"/><path d="M53 66H75M53 69.5H75" stroke="rgba(255,255,255,.4)" stroke-width=".8"/></g>
+  <path d="${star4(95,76,8)}${star4(104,58,4.5)}${star4(86,95,4)}" fill="#fff" opacity=".6" filter="url(#b1)"/><path d="${star4(95,76,8)}${star4(104,58,4.5)}${star4(86,95,4)}" fill="#fff" filter="url(#shS)"/>`,1.2,63,60),
+
+/* ---- 睡眠定时：月亮和星 ---- */
+moon:()=>D(rg('m',.35,.3,.85,'#fffbd6',[.5,'#ffdc66'],'#eaa71c'),rg('st2',.4,.35,.8,'#fffbe0','#ffcf4a'))+O(`
+  <path d="M57.2 32.1A30 30 0 1 0 87.4 74.3A26 26 0 0 1 57.2 32.1Z" fill="#ffe680" opacity=".45" filter="url(#b4)"/>
+  <path d="M57.2 32.1A30 30 0 1 0 87.4 74.3A26 26 0 0 1 57.2 32.1Z" fill="url(#m)" filter="url(#shL)"/>
+  <circle cx="46" cy="66" r="4" fill="rgba(180,120,10,.16)"/><circle cx="56" cy="80" r="2.6" fill="rgba(180,120,10,.16)"/><circle cx="40" cy="52" r="2" fill="rgba(180,120,10,.14)"/>
+  <path d="${star4(86,36,9)}${star4(98,56,5)}${star4(77,53,5)}" fill="url(#st2)" filter="url(#shS)"/>`,1.42,65,60),
+
+/* ---- 电台：胶木收音机 ---- */
+radio:()=>D(vg('f','#fbf3e1','#e0cc9f'),vg('dl','#161a21','#313a46'),`<pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.05" fill="#1d130c"/></pattern>`)+`
+  <path d="M36 30V20Q36 12 44 12H84Q92 12 92 20V30" fill="none" stroke="#6b4a2f" stroke-width="5.5" stroke-linecap="round" filter="url(#shS)"/>`+slab(8,26,112,84,15,'url(#f)','#8f7a4d',{tex:'tGrain',to:.16})+`
+  <circle cx="42" cy="69" r="29.3" fill="rgba(255,255,255,.8)"/><circle cx="42" cy="68" r="29" fill="#7a5638" filter="url(#ins)"/><circle cx="42" cy="68" r="29" fill="url(#dots)"/><circle cx="42" cy="68" r="10" fill="rgba(0,0,0,.2)"/>
+  <rect x="80" y="38" width="32" height="30" rx="5" fill="rgba(255,255,255,.8)"/><rect x="80" y="37" width="32" height="30" rx="5" fill="url(#dl)" filter="url(#ins)"/>
+  ${Array.from({length:9},(_,i)=>`<path d="M${(84.5+i*2.9).toFixed(1)} 42V${i%4===0?52:48}" stroke="rgba(255,255,255,.75)" stroke-width=".8"/>`).join('')}
+  <path d="M98.5 39V65" stroke="#ff4b3e" stroke-width="1.5"/><rect x="80" y="37" width="32" height="12" rx="5" fill="rgba(255,225,160,.12)"/>
+  ${knob(87,91,8,-40)}${knob(105,91,8,30)}`,
+
+/* ---- 体育 ---- */
+basketball:()=>D(rg('o',.36,.3,.85,'#ffc27a',[.45,'#f47a1f'],'#a8400a'),`<clipPath id="cb"><circle cx="64" cy="59" r="36"/></clipPath>`)+O(`
+  <circle cx="64" cy="59" r="36" fill="url(#o)" filter="url(#shL)"/>
+  <g clip-path="url(#cb)"><rect x="28" y="23" width="72" height="72" filter="url(#tGrain)" opacity=".3"/></g>
+  <g fill="none" stroke="#2a1608" stroke-width="2.2" stroke-linecap="round"><path d="M64 23V95M28 59H100M39.5 32.5Q57 59 39.5 85.5M88.5 32.5Q71 59 88.5 85.5"/></g>
+  <ellipse cx="51" cy="41" rx="14" ry="9" fill="rgba(255,255,255,.32)" transform="rotate(-30 51 41)" filter="url(#b2)"/>`,1.48,64,59,64,62),
+
+/* ---- 新闻 ---- */
+news:()=>D(vg('pp','#ffffff','#eceef1'),vg('pi','#8fc7ff','#4a90d9'))+O(`
+  <g filter="url(#shL)"><rect x="36" y="27" width="62" height="70" rx="2.5" fill="#d5d9df" transform="rotate(5 67 62)"/><rect x="29" y="24" width="62" height="72" rx="2.5" fill="url(#pp)"/></g>
+  <text x="60" y="38.5" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="11" fill="#22252b" letter-spacing=".5">NEWS</text>
+  <path d="M34 42H86" stroke="#22252b" stroke-width="1.2"/><path d="M34 44.2H86" stroke="#22252b" stroke-width=".5"/>
+  <rect x="34" y="48.5" width="24" height="19" fill="url(#pi)"/><path d="M34 67.5L42 57L48 63L52 59L58 67.5Z" fill="#2f6b4a"/>
+  <g fill="#b7bcc4"><rect x="62" y="49" width="24" height="2.4"/><rect x="62" y="54" width="24" height="2.4"/><rect x="62" y="59" width="24" height="2.4"/><rect x="62" y="64" width="16" height="2.4"/>
+  <rect x="34" y="73" width="52" height="2.4"/><rect x="34" y="78" width="52" height="2.4"/><rect x="34" y="83" width="52" height="2.4"/><rect x="34" y="88" width="36" height="2.4"/></g>`,1.36,63.5,61),
+
+/* ---- K 歌：复古话筒 ---- */
+mic:()=>D(hg('hd','#3f424a',[.35,'#16171b'],[.7,'#2c2e34'],'#0c0d10'),rg('ms',.38,.3,.8,'#ffffff',[.5,'#c2c7ce'],'#6d737c'),
+  `<pattern id="mesh" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H3.2M0 0V3.2" stroke="rgba(40,45,55,.55)" stroke-width=".7"/></pattern>`)+O(`
+  <g transform="rotate(38 64 59)" filter="url(#shL)"><path d="M56 50H72L68.5 104Q64 107 59.5 104Z" fill="url(#hd)"/>
+  <rect x="61.5" y="66" width="5" height="10" rx="2.5" fill="#0a0b0d"/><rect x="62.3" y="67" width="3.4" height="4.5" rx="1.7" fill="#d23a3a"/>
+  <rect x="53.5" y="45" width="21" height="7" rx="2" fill="url(#mtlH)"/>
+  <circle cx="64" cy="29" r="19" fill="url(#ms)"/><circle cx="64" cy="29" r="19" fill="url(#mesh)"/>
+  <path d="M45.2 31Q64 37 82.8 31" fill="none" stroke="#dfe3e8" stroke-width="3.4"/><path d="M45.4 32.6Q64 38.6 82.6 32.6" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1"/>
+  <ellipse cx="57" cy="20" rx="7" ry="4.5" fill="rgba(255,255,255,.55)" transform="rotate(-30 57 20)"/></g>`,1.24,66,57),
+
+/* ---- 儿童：字母积木 ---- */
+blocks:()=>{const blk=(x,y,rot,col,ch)=>`<g transform="rotate(${rot} ${x+37} ${y+37})" filter="url(#shL)"><rect x="${x}" y="${y+5}" width="74" height="74" rx="10" fill="#a8763a"/><rect x="${x}" y="${y}" width="74" height="74" rx="10" fill="url(#bw)"/>
+  <rect x="${x+7}" y="${y+7}" width="60" height="60" rx="6" fill="none" stroke="rgba(120,70,20,.28)" stroke-width="2"/><rect x="${x+1}" y="${y+1}" width="72" height="72" rx="9" fill="none" stroke="url(#bevel)" stroke-width="2"/>
+  <text x="${x+37}" y="${y+55}" text-anchor="middle" font-size="48" font-weight="800" font-family="Georgia,'Times New Roman',serif" fill="${col}">${ch}</text></g>`;
+  return D(vg('bw','#f8dcaa','#d4a464'))+`<g transform="translate(64 63) scale(.66) translate(-99 -106)">${blk(22,104,-6,'#e0342b','A')}${blk(102,102,7,'#2f6bd8','B')}${blk(62,26,-3,'#2f9e4f','C')}</g>`},
+
+/* ---- 健身 ---- */
+dumbbell:()=>D(vg('pl','#5b616b','#17191d'))+O(`
+  <g transform="rotate(-28 64 59)" filter="url(#shL)"><rect x="40" y="55" width="48" height="8" rx="2" fill="url(#mtl)"/>
+  <path d="M52 55V63M56 55V63M60 55V63M64 55V63M68 55V63M72 55V63M76 55V63" stroke="rgba(0,0,0,.2)" stroke-width=".8"/>
+  <rect x="16.5" y="55" width="5" height="8" rx="1.2" fill="url(#mtl)"/><rect x="106.5" y="55" width="5" height="8" rx="1.2" fill="url(#mtl)"/>
+  <rect x="31" y="38" width="12" height="42" rx="4.5" fill="url(#pl)"/><rect x="85" y="38" width="12" height="42" rx="4.5" fill="url(#pl)"/>
+  <rect x="20" y="44" width="11" height="30" rx="4.5" fill="url(#pl)"/><rect x="97" y="44" width="11" height="30" rx="4.5" fill="url(#pl)"/>
+  <g fill="rgba(255,255,255,.32)"><rect x="33" y="40" width="8" height="2.2" rx="1.1"/><rect x="87" y="40" width="8" height="2.2" rx="1.1"/><rect x="22" y="46" width="7" height="2.2" rx="1.1"/><rect x="99" y="46" width="7" height="2.2" rx="1.1"/></g></g>`,1.24),
+
+/* ---- 视频通话：相机 ---- */
+camera:()=>D(vg('f','#454a52','#17191d'),rg('gl',.5,.5,.5,'#0a1030',[.55,'#1d3b8f'],'#070a16'),rg('ir',.5,.5,.5,'#090a10',[.7,'#141a3a'],'#2a3f9a'))+`
+  <rect x="42" y="15" width="44" height="18" rx="5" fill="url(#mtl)" filter="url(#shS)"/><rect x="54" y="19" width="20" height="8" rx="2" fill="#15171b" filter="url(#ins)"/>
+  <rect x="94" y="21" width="15" height="10" rx="3.5" fill="url(#kn)" filter="url(#shS)"/>`+slab(6,28,116,80,13,'url(#f)','#050506',{tex:'tLeather',to:.26})+`
+  <g clip-path="url(#k)"><rect x="6" y="28" width="116" height="13" fill="url(#mtl)"/><rect x="6" y="41" width="116" height="1.2" fill="rgba(0,0,0,.55)"/></g>${rim(6,28,116,80,13)}
+  <circle cx="18" cy="34.5" r="1.9" fill="#ff3b30"/>
+  <circle cx="64" cy="74" r="31" fill="url(#mtl2)" filter="url(#sh)"/><circle cx="64" cy="74" r="27.6" fill="#0d0e11"/>
+  <circle cx="64" cy="74" r="24" fill="none" stroke="#2b2e34" stroke-width="1.3"/><circle cx="64" cy="74" r="21" fill="#1a1c21"/>
+  <circle cx="64" cy="74" r="17.5" fill="url(#gl)" filter="url(#ins)"/><circle cx="64" cy="74" r="8" fill="url(#ir)"/>
+  <path d="M51.5 67A14 14 0 0 1 67.5 60.5A19 19 0 0 0 51.5 67Z" fill="rgba(255,255,255,.5)"/><ellipse cx="71" cy="82" rx="5.2" ry="3" fill="rgba(170,120,255,.32)" transform="rotate(-35 71 82)"/><circle cx="73.2" cy="83.2" r="1.6" fill="rgba(255,255,255,.4)"/>`,
+
+/* ---- 智能家居 ---- */
+house:()=>D(vg('wl','#ffffff','#e3e7ee'),vg('rf','#ff7d6b','#d43f2c'),rg('wn',.5,.4,.7,'#fff6c2','#ffc23d'),vg('dr','#9a6740','#5e3a22'))+O(`
+  <g filter="url(#shL)"><rect x="82" y="30" width="9" height="18" rx="1" fill="#d5dae2"/><path d="M36 56H92V94Q92 97 89 97H39Q36 97 36 94Z" fill="url(#wl)"/>
+  <path d="M64 24L105 59Q107 61.5 104 62H24Q21 61.5 23 59Z" fill="url(#rf)" stroke="#e55a45" stroke-width="2.5" stroke-linejoin="round"/></g>
+  <path d="M64 25.5L27 57.5" stroke="rgba(255,255,255,.4)" stroke-width="1.2" stroke-linecap="round"/><rect x="36" y="63.6" width="56" height="4" fill="rgba(0,0,0,.12)"/>
+  <rect x="41" y="69" width="19" height="19" rx="3" fill="#ffd866" opacity=".55" filter="url(#b2)"/><rect x="43" y="71" width="15" height="15" rx="2" fill="url(#wn)"/><path d="M50.5 71V86M43 78.5H58" stroke="#fff" stroke-width="1.6"/>
+  <rect x="68" y="71" width="15" height="26" rx="2" fill="url(#dr)"/><circle cx="80" cy="85" r="1.3" fill="url(#gold)"/>`,1.24,64,61),
+
+/* ---- 电影：爆米花 ---- */
+popcorn:()=>D(rg('pc',.35,.3,.8,'#fffbe0',[.5,'#ffe27a'],'#eaa92c'),vg('wh','#ffffff','#dcdcdc'),vg('rd','#ff5252','#c41c1c'))+O(`
+  <g filter="url(#sh)">${[[46,43,8],[58,37,9],[71,38,9],[82,44,8],[64,30,7.5],[52,47,7],[64,46,8],[76,48,7]].map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}" fill="url(#pc)"/>`).join('')}</g>
+  <g filter="url(#shL)"><path d="M40 53H88L82 99Q64 102 46 99Z" fill="url(#wh)"/>
+  <g fill="url(#rd)"><polygon points="46,53 52,53 55,100 50.5,99.6"/><polygon points="61,53 67,53 66.3,100.5 61.7,100.5"/><polygon points="76,53 82,53 77.5,99.6 73,100"/></g>
+  <path d="M76 53H88L82 99L74.5 100Z" fill="rgba(0,0,0,.1)"/><rect x="37.5" y="50" width="53" height="6.5" rx="3.2" fill="url(#wh)"/></g>`,1.4,64,62),
+
+/* =============== 第三方应用：把 logo 本身做成一件实物，保留品牌色 =============== */
+youtube:()=>D(vg('f','#ff5145','#d61a1a'),vg('w','#ffffff','#e2e2e2'))+slab(6,24,116,82,27,'url(#f)','#7a0b0b',{d:6})+`
+  <path d="M52 46L83 65L52 84Z" fill="url(#w)" stroke="#fff" stroke-width="5" stroke-linejoin="round" filter="url(#shL)"/>`,
+netflix:()=>D(vg('r1','#b00710','#7d050b'),vg('r2','#ff2734','#e50914'))+O(`
+  <g filter="url(#shL)"><rect x="41" y="27" width="14.5" height="64" fill="url(#r1)"/><rect x="72.5" y="27" width="14.5" height="64" fill="url(#r1)"/>
+  <polygon points="41,27 55.5,56.5 55.5,65 41,35.5" fill="rgba(0,0,0,.32)"/><polygon points="72.5,61.5 87,91 87,82.5 72.5,53" fill="rgba(0,0,0,.32)"/>
+  <path d="M41 27H55.5L87 91H72.5Z" fill="url(#r2)"/></g><path d="M41.4 27.6H55" stroke="rgba(255,255,255,.35)" stroke-width=".8"/>`,1.4,64,59,64,62),
+spotify:()=>D(rg('g',.38,.3,.85,'#7dffa6',[.4,'#1ed760'],'#0b8f3c'))+O(`
+  <circle cx="64" cy="59" r="36" fill="url(#g)" filter="url(#shL)"/>
+  <g fill="none" stroke-linecap="round"><g stroke="rgba(255,255,255,.32)" transform="translate(0 1.3)"><path d="M42 48Q64 40 87 51" stroke-width="7"/><path d="M45.5 61.5Q64 55 83 63.5" stroke-width="5.8"/><path d="M49 74Q64 69 78.5 75.5" stroke-width="4.8"/></g>
+  <g stroke="#0f1512"><path d="M42 48Q64 40 87 51" stroke-width="7"/><path d="M45.5 61.5Q64 55 83 63.5" stroke-width="5.8"/><path d="M49 74Q64 69 78.5 75.5" stroke-width="4.8"/></g></g>
+  <ellipse cx="52" cy="37" rx="15" ry="7" fill="rgba(255,255,255,.3)" transform="rotate(-28 52 37)" filter="url(#b2)"/>`,1.48,64,59,64,62),
+kodi:()=>D(ug('w',20,20,100,98,'#7fdcff','#0f7cc0'))+O(`
+  <g filter="url(#shL)">${[[64,39],[44,59],[84,59],[64,79]].map(([x,y])=>`<g transform="translate(${x} ${y}) rotate(45)"><rect x="-12.5" y="-9.5" width="25" height="25" rx="3.5" fill="#0a5688"/><rect x="-12.5" y="-12.5" width="25" height="25" rx="3.5" fill="url(#w)"/><rect x="-11.9" y="-11.9" width="23.8" height="23.8" rx="3" fill="none" stroke="rgba(255,255,255,.6)" stroke-width=".8"/></g>`).join('')}</g>`,1.34,64,59,64,62),
+bili:()=>D(vg('f','#ff93b4','#f6558a'))+`
+  <g filter="url(#shS)" fill="none" stroke="#f96a97" stroke-width="8" stroke-linecap="round"><path d="M42 10L54 28M86 10L74 28"/></g>
+  <rect x="30" y="104" width="16" height="13" rx="4" fill="#c2406f"/><rect x="82" y="104" width="16" height="13" rx="4" fill="#c2406f"/>`+slab(10,27,108,80,23,'url(#f)','#a92d5c',{d:6})+`
+  <rect x="18" y="35" width="92" height="64" rx="16" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="5"/>
+  <g filter="url(#shS)" fill="#fff"><rect x="40" y="55" width="8" height="19" rx="4"/><rect x="80" y="55" width="8" height="19" rx="4"/></g>
+  <path d="M56 80Q60 86 64 80Q68 86 72 80" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+plex:()=>D(vg('f','#3a3d44','#101113'),vg('a','#ffd255','#f2a90f'),vg('c','#e69a0c','#b96d06'))+`
+  <circle cx="64" cy="62" r="57" fill="url(#f)" filter="url(#shL)"/><circle cx="64" cy="62" r="56.4" fill="none" stroke="url(#rim)" stroke-width="1.2" opacity=".6"/>`+O(`
+  <g filter="url(#shL)"><path d="M46 27H65L86 59H67Z" fill="url(#a)"/><path d="M67 59H86L65 91H46Z" fill="url(#c)"/></g><path d="M46.6 27.6H64.6" stroke="rgba(255,255,255,.5)" stroke-width=".8"/>`,1.12,66,59,64,62),
+vlc:()=>D(hg('o','#f27a00',[.4,'#ffb24a'],'#e56a00'),hg('wt','#d9d9d9',[.4,'#ffffff'],'#cfcfcf'),vg('bs','#ffa02a','#e06a00'))+O(`
+  <g filter="url(#shL)"><path d="M34 86H94Q99 86 99 91V94Q99 99 94 99H34Q29 99 29 94V91Q29 86 34 86Z" fill="url(#bs)"/>
+  <path d="M58 26Q64 19 70 26L90 87Q64 94 38 87Z" fill="url(#o)"/>
+  <path d="M53 41Q64 45 75 41L79 53.5Q64 58 49 53.5Z" fill="url(#wt)"/><path d="M45.2 65.5Q64 70.5 82.8 65.5L86.8 77.5Q64 83 41.2 77.5Z" fill="url(#wt)"/></g>`,1.42,64,60),
+twitch:()=>D(vg('f','#a970ff','#7a3be8'),vg('w','#ffffff','#ece3ff'))+O(`
+  <path d="M37 27H93V66L79 80H67L57 90V80H43L37 74Z" transform="translate(0 3.5)" fill="#4a1fa8" stroke="#4a1fa8" stroke-width="10" stroke-linejoin="round" filter="url(#shL)"/>
+  <path d="M37 27H93V66L79 80H67L57 90V80H43L37 74Z" fill="#8a4cf0" stroke="url(#f)" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M37 27H93V66L79 80H67L57 90V80H43L37 74Z" fill="url(#w)" filter="url(#ins)"/>
+  <rect x="60" y="41" width="6.5" height="17" rx="1" fill="#7a3be8"/><rect x="76" y="41" width="6.5" height="17" rx="1" fill="#7a3be8"/>`,1.34,65,60,64,63),
+jellyfin:()=>D(ug('j',38,28,92,94,'#c06be0','#00a4dc'))+O(`
+  <g filter="url(#shL)"><path fill-rule="evenodd" fill="url(#j)" d="M64 25C70 25 96 73 93 83C90 91 38 91 35 83C32 73 58 25 64 25ZM64 41C60 41 44 73 46 77C48 81 80 81 82 77C84 73 68 41 64 41Z"/>
+  <path fill="url(#j)" d="M64 51C62 51 53 69 54 72C55 74 73 74 74 72C75 69 66 51 64 51Z"/></g>
+  <path d="M61 30C56 36 44 58 39 72" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.4" stroke-linecap="round"/>`,1.4,64,58,64,62),
+prime:()=>D(vg('f','#2bc1f5','#0f79d0'))+slab(6,26,116,78,22,'url(#f)','#084e8c',{d:6})+`
+  <g filter="url(#shS)"><g fill="#fff" font-family="'Helvetica Neue',Helvetica,Arial,sans-serif" font-weight="700" text-anchor="middle" font-size="21"><text x="64" y="55">prime</text><text x="64" y="75">video</text></g>
+  <path d="M38 84Q64 98 90 84" fill="none" stroke="#fff" stroke-width="4.2" stroke-linecap="round"/><path d="M84 80.5L93 81.5L88.8 89.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+};
+
+/* 应用表：[id, 名称, 图标, 色相(-1 为无彩色), 明度, 使用次数] */
+const DEF=[
+ ['tv','直播','tv',25,.5,96],['hdmi1','HDMI 1','hdmi:1',-1,0.2,88],['hdmi2','HDMI 2','hdmi:2',-1,0.19,41],['youtube','YouTube','youtube',2,.5,90],['netflix','Netflix','netflix',-1,.1,74],['bili','小电视','bili',338,.6,82],
+ ['clapper','影视','clapper',-1,0.22,66],['music','音乐','turntable',-1,0.9,52],['photos','相册','photos',205,0.7,30],['cast','投屏','projector',-1,.94,47],['game','游戏','gamepad',-1,0.25,58],['browser','浏览器','compass',-1,0.85,22],
+ ['store','应用商店','bag',32,0.65,35],['files','文件','folder',42,0.7,26],['cal','日历','calendar',-1,.97,18],['clock','时钟','clock',-1,0.3,15],['weather','天气','weather',46,0.8,44],['settings','设置','gear',-1,0.6,61],
+ ['prime','Prime Video','prime',200,.5,49],['spotify','Spotify','spotify',140,.4,55],['kodi','Kodi','kodi',198,0.6,63],['plex','Plex','plex',42,0.3,38],['vlc','VLC','vlc',30,.9,33],['twitch','Twitch','twitch',265,.6,20],
+ ['jellyfin','Jellyfin','jellyfin',250,.15,28],['movie','电影','popcorn',4,0.7,57],['radio','电台','radio',45,0.85,12],['sport','体育','basketball',24,0.55,39],['news','新闻','news',-1,0.96,24],['ktv','K 歌','mic',-1,0.4,31],
+ ['kids','儿童','blocks',34,0.75,46],['fit','健身','dumbbell',-1,0.28,9],['cam','视频通话','camera',-1,0.24,14],['aikan','爱看','badge',150,0.6,27],['av','AV','av',-1,0.5,6],['home','智能家居','house',8,0.6,17],
+ ['usb','U 盘','usb',214,0.5,11],['wifi','网络','wifi',-1,0.92,8],['remote','遥控与配件','remote',-1,.9,7],['clean','清理','broom',44,0.65,19],['sleep','睡眠定时','moon',48,0.7,13],['all','全部应用','drawer',27,.55,10],
+ /* 只有位图、没有矢量版的应用：矢量位填通用底座 badge，PNG 缺了就显示底座 */
+ ['lebo','乐播','badge',215,.45,21],['bowel','Bowel','badge',75,.55,16],
+ ['smarttube','SmartTube','badge',2,.5,71],['filmly','网易爆米花','badge',4,.6,43],['emby','Emby','badge',115,.5,29],['nova','Nova','badge',205,.6,23],['airplay','AirPlay','badge',212,.6,36],['sendfiles','Send Files','badge',190,.45,12],
+ ['xplore','X-plore','badge',-1,.25,18],['projectivy','Projectivy','badge',20,.55,9],['buttonmapper','Button Mapper','badge',210,.5,5],['aurora','Aurora Store','badge',235,.8,14],['aptoide','Aptoide TV','badge',15,.5,7],['sideload','Sideload Launcher','badge',-1,.3,16],
+];
+const APPS={};
+async function rasterAll(){
+  await Promise.all(DEF.map(async([id,name,ic,hue,lum,uses])=>{
+    const [k,arg]=ic.split(':');
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">${DEFS}${ICON[k](arg)}</svg>`;
+    const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); let url=src;
+    /* design/icons/<文件名>.png 存在就用它，否则用矢量版。hdmi1、hdmi2 共用 hdmi.png；爱看用通用底座 badge.png */
+    const file=({hdmi1:'hdmi',hdmi2:'hdmi',aikan:'badge'})[id]||id;
+    const png=await new Promise(res=>{const t=new Image();t.onload=()=>res(t.src);t.onerror=()=>res(null);t.src='icons/'+file+'.png'});
+    if(png){APPS[id]={id,name,hue,lum,uses,url:png,png:true};return}
+    try{ const im=new Image(); im.src=src; await im.decode();
+      const c=document.createElement('canvas'); c.width=c.height=512; c.getContext('2d').drawImage(im,0,0,512,512);
+      url=await new Promise((res,rej)=>c.toBlob(b=>b?res(URL.createObjectURL(b)):rej(new Error('blob')),'image/png'));
+    }catch(e){ console.warn('icon raster failed:',id,e&&e.message) }
+    APPS[id]={id,name,hue,lum,uses,url};
+  }));
+}
+
+/* =====================================================================
+   二、桌面：板块、高亮块、遥控器导航
+   ===================================================================== */
+const $=s=>document.querySelector(s);
+const view=$('#view'),stage=$('#stage'),topEl=$('#top'),tabsEl=$('#tabs'),wrap=$('#wrap'),track=$('#track'),cursor=$('#cursor'),itemsEl=$('#items'),
+      ov=$('#ov'),minis=$('#minis'),sortEl=$('#sort'),dim=$('#dim'),listEl=$('#list'),sheetEl=$('#sheet'),appEl=$('#app'),hintEl=$('#hint'),toastEl=$('#toast'),gallery=$('#gallery');
+const W=1920,H=1080,TOP=120,MAXP=6,MW=540,MH=270,GX=60,GY=120;
+let COLS=6,ROWS=3,TILE=320,ICONPX=184,SC=1;
+const cap=()=>COLS*ROWS, row=i=>Math.floor(i/COLS), col=i=>i%COLS;
+const n_=null;
+const S={mode:'grid',p:0,i:0,wantC:0,wantR:0,top:0,sort:'manual',manual:null,hidden:[],theme:0,solid:0,input:'HDMI 1',ovk:0,sk:0,
+  pages:[
+    {name:'常用',slots:['tv','hdmi1','hdmi2','youtube','netflix','bili','clapper','music','photos','cast','game','browser','store','files','cal','clock','weather','settings']},
+    {name:'影音',slots:['prime','spotify','kodi','plex','vlc','twitch','jellyfin','movie','radio','sport','news','ktv','kids','fit','cam','aikan','av','home']},
+    /* 板块的格子位置固定：留空就是留空，不会自动补位 */
+    {name:'工具',slots:['usb','wifi','remote','lebo','bowel',n_, n_,'clean',n_,'sleep',n_,n_, n_,n_,'all',n_,n_,n_]},
+    {name:'更多',slots:['smarttube','filmly','emby','nova','airplay','sendfiles', 'xplore','projectivy','buttonmapper','aurora','aptoide','sideload', n_,n_,n_,n_,n_,n_]},
+  ]};
+const clonePages=()=>S.pages.map(pg=>({...pg,slots:[...pg.slots]}));
+const occ=(p,i)=>S.pages[p].slots[i];
+const cur=()=>occ(S.p,S.i);
+const pos=(p,i)=>[p*W+col(i)*TILE,row(i)*TILE];
+const firstOcc=p=>Math.max(0,S.pages[p].slots.findIndex(Boolean));
+const lastOf=p=>{const pg=S.pages[p];return pg.last!=null&&pg.slots[pg.last]?pg.last:firstOcc(p)};
+function nearestOnPage(p,r,c){let best=-1,bd=1e9;S.pages[p].slots.forEach((id,i)=>{if(!id)return;const d=Math.abs(row(i)-r)*COLS+Math.abs(col(i)-c);if(d<bd){bd=d;best=i}});return best}
+
+/* ---------- 画面 ---------- */
+function fit(){view.style.bottom=$('#deck').offsetHeight+'px';SC=Math.min(view.clientWidth/W,view.clientHeight/H);stage.style.transform=`translate(-50%,-50%) scale(${SC})`}
+addEventListener('resize',fit);
+function tick(){const d=new Date();$('#time').textContent=d.toTimeString().slice(0,5);$('#date').textContent=`${d.getMonth()+1}月${d.getDate()}日 星期${WK[d.getDay()]}`}
+function buildItems(){itemsEl.innerHTML='';for(const id in APPS){const a=APPS[id],el=document.createElement('div');el.className='item';
+  el.innerHTML=`<div class="ic"><img src="${a.url}" alt="">${id==='cal'&&a.png?`<b class="dyn">${now.getDate()}</b>`:''}</div><div class="lb">${a.name}</div>`;a.el=el;itemsEl.appendChild(el);
+  el.addEventListener('click',()=>{if(S.mode!=='grid'&&S.mode!=='top')return;for(let p=0;p<S.pages.length;p++){const i=S.pages[p].slots.indexOf(id);if(i>=0){S.mode='grid';focusTo(p,i);render();launch();render()}}})}}
+let tabSig='';
+function renderTop(){
+  const sig=S.pages.map(p=>p.name).join('|');
+  if(sig!==tabSig){tabSig=sig;tabsEl.innerHTML=S.pages.map(p=>`<div class="fx tab"><i></i>${p.name}</div>`).join('');
+    [...tabsEl.children].forEach((el,k)=>el.addEventListener('click',()=>{if(S.mode!=='grid'&&S.mode!=='top')return;S.mode='top';S.top=k;S.p=k;S.i=lastOf(k);render()}))}
+  const fx=[...tabsEl.children,...document.querySelectorAll('.pill')];
+  fx.forEach((el,k)=>{el.classList.toggle('focused',S.mode==='top'&&k===S.top);if(k<S.pages.length)el.classList.toggle('cur',k===S.p)});
+  $('#inputName').textContent=S.input;
+}
+function render(){
+  const n=S.pages.length,g=['grid','move','app','list'].includes(S.mode)&&!(S.mode==='list'&&S.prev!=='grid');
+  track.style.width=n*W+'px';track.style.transform=`translate3d(${-S.p*W}px,0,0)`;
+  const seen=new Set();
+  S.pages.forEach((pg,p)=>pg.slots.forEach((id,i)=>{if(!id)return;seen.add(id);const [x,y]=pos(p,i),el=APPS[id].el;el.style.display='';el.style.transform=`translate3d(${x}px,${y}px,0)`;
+    el.classList.toggle('focused',g&&p===S.p&&i===S.i);el.classList.toggle('grab',S.mode==='move'&&S.grab===id)}));
+  for(const id in APPS)if(!seen.has(id))APPS[id].el.style.display='none';
+  const [cx,cy]=pos(S.p,S.i);cursor.style.transform=`translate3d(${cx}px,${cy}px,0)`;
+  cursor.classList.toggle('rest',!g);cursor.classList.toggle('slot',S.mode==='move');itemsEl.classList.toggle('moving',S.mode==='move');
+  if(S.pages[S.p])S.pages[S.p].last=S.i;
+  renderTop();renderHint();
+  if(['ov','ovsort','ovmove'].includes(S.mode))layoutOv();
+}
+const HINTS={
+  move:'<b>方向键</b>挪到任意格子，到边换板块<b>OK</b>放下<b>返回</b>取消',
+  ov:'<b>OK</b>进入板块<b>长按 OK</b>拿起整块<b>▲</b>整理方式<b>返回</b>回到桌面',
+  ovsort:'<b>◀ ▶</b>选择<b>OK</b>应用到所有板块<b>▼</b>回到板块',
+  ovmove:'<b>方向键</b>调整板块顺序<b>OK</b>放下'};
+function renderHint(){const h=HINTS[S.mode];if(h)hintEl.innerHTML=h;hintEl.classList.toggle('on',!!h);hintEl.classList.toggle('attop',S.mode==='move');tabsEl.style.opacity=S.mode==='move'?0:1}
+let toastT=0;
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('on'),2200)}
+function rel(el){const a=el.getBoundingClientRect(),b=stage.getBoundingClientRect();return {x:(a.left-b.left)/SC,y:(a.top-b.top)/SC,w:a.width/SC,h:a.height/SC}}
+/* 撞到边：高亮块朝那个方向顶一下再弹回，告诉用户「到头了」 */
+function bump(dir){const d={left:[-16,0],right:[16,0],up:[0,-16],down:[0,16]}[dir];let els=[];
+  if(S.mode==='grid'||S.mode==='move'){els=[cursor.firstElementChild];const id=cur();if(id)els.push(APPS[id].el.firstElementChild)}
+  else if(S.mode==='top')els=[document.querySelector('.fx.focused')];
+  else if(S.mode==='ov'||S.mode==='ovmove')els=[S.pages[S.ovk]._el];
+  else if(S.mode==='ovsort')els=[sortEl.children[S.sk]];
+  els.forEach(el=>el&&el.animate([{translate:'0 0'},{translate:`${d[0]}px ${d[1]}px`},{translate:'0 0'}],{duration:260,easing:'cubic-bezier(.3,.7,.3,1)'}))}
+
+/* ---------- 桌面上的移动：沿行/列投射，越过空格；记住想去的行和列 ---------- */
+function focusTo(p,i){S.p=p;S.i=i}
+function moveH(d){
+  const r=S.wantR;let c=col(S.i);
+  const scan=(p,from)=>{for(let cc=from;cc>=0&&cc<COLS;cc+=d)if(occ(p,r*COLS+cc))return r*COLS+cc;return -1};
+  let j=row(S.i)===r?scan(S.p,c+d):-1;
+  if(j<0&&row(S.i)!==r){ /* 之前因为空格落到了别的行：先在本行继续走 */
+    const rr=row(S.i);for(let cc=c+d;cc>=0&&cc<COLS;cc+=d)if(occ(S.p,rr*COLS+cc)){j=rr*COLS+cc;break}}
+  if(j>=0){focusTo(S.p,j);S.wantC=col(j);return}
+  const p=S.p+d;if(p<0||p>=S.pages.length)return bump(d<0?'left':'right');
+  const edge=d>0?0:COLS-1;j=scan(p,edge);if(j<0)j=nearestOnPage(p,r,edge);
+  focusTo(p,j);S.wantC=col(j);
+}
+function moveV(d){
+  const c=S.wantC,r=row(S.i);
+  for(let rr=r+d;rr>=0&&rr<ROWS;rr+=d)if(occ(S.p,rr*COLS+c)){focusTo(S.p,rr*COLS+c);S.wantR=rr;return}
+  for(let rr=r+d;rr>=0&&rr<ROWS;rr+=d){let best=-1,bd=99;for(let cc=0;cc<COLS;cc++)if(occ(S.p,rr*COLS+cc)&&Math.abs(cc-c)<bd){bd=Math.abs(cc-c);best=rr*COLS+cc}
+    if(best>=0){focusTo(S.p,best);S.wantR=rr;return}}
+  if(d<0){S.mode='top';S.top=S.p}else bump('down');
+}
+function settle(){S.wantC=col(S.i);S.wantR=row(S.i)}
+function goHome(){const i=firstOcc(0);if(S.p===0&&S.i===i)return bump('left');focusTo(0,i);settle()}
+function prune(){const here=S.pages[S.p];S.pages=S.pages.filter(pg=>pg.slots.some(Boolean));if(!S.pages.length)S.pages=[{name:'常用',slots:Array(cap()).fill(null)}];
+  const np=S.pages.indexOf(here);if(np>=0)S.p=np;else{S.p=Math.min(S.p,S.pages.length-1);S.i=firstOcc(S.p)}}
+
+/* ---------- 打开应用：从那一格展开成全屏 ---------- */
+function launch(){const id=cur();if(!id)return;const a=APPS[id],[x,y]=pos(S.p,S.i),sx=x-S.p*W,sy=y+TOP;
+  appEl.style.setProperty('--l',sx+'px');appEl.style.setProperty('--t',sy+'px');appEl.style.setProperty('--r',(W-sx-TILE)+'px');appEl.style.setProperty('--b',(H-sy-TILE)+'px');
+  appEl.style.background=a.hue>=0?`radial-gradient(circle at 50% 42%,hsl(${a.hue} 42% 30%),hsl(${a.hue} 50% 9%))`:'radial-gradient(circle at 50% 42%,#3a3d44,#0c0d10)';
+  appEl.innerHTML=`<img src="${a.url}" alt=""><div class="nm">${a.name}</div><div class="ld"><i></i><i></i><i></i></div><div class="bk">这里是应用画面 · 按「返回」或「主页」回到桌面</div>`;
+  appEl.classList.add('nt');appEl.classList.remove('on');appEl.offsetWidth;appEl.classList.remove('nt');appEl.classList.add('on');a.uses++;S.mode='app'}
+
+/* ---------- 弹出列表：长按菜单、输入源 ---------- */
+const I=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+function openList(o){S.list=o;S.prev=S.mode;S.mode='list';renderList()}
+function renderList(){const o=S.list;listEl.innerHTML=o.items.map((it,n)=>`<div class="mrow${n===o.index?' focused':''}">${it.icon||''}<span>${it.label}</span>${it.note?`<em>${it.note}</em>`:''}</div>`).join('');
+  listEl.style.left=o.x+'px';listEl.style.top=o.y+'px';listEl.style.width=o.w+'px';listEl.style.transformOrigin=o.origin;listEl.classList.add('on');dim.classList.add('on')}
+function closeList(){listEl.classList.remove('on');dim.classList.remove('on');S.mode=S.prev;S.list=null}
+function openMenu(){const id=cur();if(!id)return;const [x,y]=pos(S.p,S.i),sx=x-S.p*W,left=col(S.i)>COLS-3,w=330,h=4*66+20;
+  openList({w,x:left?sx-w-14:sx+TILE+14,y:Math.max(TOP+10,Math.min(H-h-20,y+TOP+TILE/2-h/2)),origin:left?'right center':'left center',index:1,items:[
+    {label:'打开',icon:I('<path d="M7 5l11 7-11 7z"/>'),act(){closeList();launch()}},
+    {label:'移动',icon:I('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>'),act(){closeList();S.snap=clonePages();S.snapPos=[S.p,S.i];S.grab=id;S.mode='move'}},
+    {label:'从桌面隐藏',icon:I('<path d="M3 3l18 18M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-3 3.6M6.3 7.8A16 16 0 0 0 2.5 12S6 18 12 18a9 9 0 0 0 3.4-.7"/>'),act(){closeList();hideCur()}},
+    {label:'应用信息',icon:I('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),act(){closeList();toast(`示意：打开「${APPS[id].name}」的系统应用信息`)}}]})}
+function hideCur(){const id=cur(),r=row(S.i),c=col(S.i);S.pages[S.p].slots[S.i]=null;S.hidden.push(id);S.manual=null;S.sort='manual';
+  const j=nearestOnPage(S.p,r,c);if(j>=0)S.i=j;else prune();settle();toast(`已隐藏「${APPS[id].name}」· 可在桌面设置里恢复`)}
+function restoreHidden(){if(!S.hidden.length)return toast('没有隐藏的应用');
+  S.hidden.forEach(id=>{let pg=S.pages[S.pages.length-1],j=pg.slots.indexOf(null);if(j<0){pg={name:'板块 '+(S.pages.length+1),slots:Array(cap()).fill(null)};S.pages.push(pg);j=0}pg.slots[j]=id});
+  toast(`已恢复 ${S.hidden.length} 个应用到最后一个板块`);S.hidden=[]}
+const INPUTS=['电视直播','HDMI 1','HDMI 2','HDMI 3','AV'];
+function topAct(act,el){
+  if(act==='ov')return openOv();
+  if(act==='net')return toast('示意：打开系统的网络设置');
+  if(act==='set')return openSheet();
+  const r=rel(el),w=320;
+  openList({w,x:r.x+r.w/2-w/2,y:r.y+r.h+14,origin:'center top',index:Math.max(0,INPUTS.indexOf(S.input)),
+    items:INPUTS.map(nm=>({label:nm,note:nm===S.input?'当前':'',act(){S.input=nm;closeList();toast('已切换到 '+nm)}}))})}
+
+/* ---------- 桌面设置 ---------- */
+const SET=[
+  {label:'桌面主题',opts:['靛蓝','石墨','松绿'],get:()=>S.theme,set:v=>{S.theme=v;stage.classList.remove('t1','t2');if(v)stage.classList.add('t'+v)}},
+  {label:'高亮块',opts:['琉璃','瓷白'],get:()=>S.solid,set:v=>{S.solid=v;stage.classList.toggle('solid',!!v)}},
+  {label:'宫格',opts:['6 × 3 · 十八宫格','8 × 4 · 三十二宫格'],get:()=>COLS===6?0:1,set:v=>setDensity(v)},
+  {label:'恢复隐藏的应用',value:()=>S.hidden.length?S.hidden.length+' 个 · 按 OK 恢复':'没有',act:restoreHidden}];
+function openSheet(){S.prev=S.mode;S.mode='sheet';S.srow=0;renderSheet();sheetEl.classList.add('on');dim.classList.add('on')}
+function renderSheet(){sheetEl.innerHTML='<h3>桌面设置</h3>'+SET.map((r,n)=>`<div class="srow${n===S.srow?' focused':''}"><span>${r.label}</span>${r.opts?`<span class="seg">${r.opts.map((o,m)=>`<b class="${m===r.get()?'on':''}">${o}</b>`).join('')}</span>`:`<span class="sv">${r.value()}</span>`}</div>`).join('')+'<p class="sf">▲ ▼ 选择 · ◀ ▶ 切换 · 返回 关闭</p>'}
+function setDensity(v){
+  const groups=S.pages.map(pg=>({name:pg.name,ids:pg.slots.filter(Boolean)}));
+  COLS=v?8:6;ROWS=v?4:3;TILE=v?240:320;ICONPX=v?138:184;
+  stage.style.setProperty('--tile',TILE+'px');stage.style.setProperty('--icon',ICONPX+'px');stage.style.setProperty('--lab',(v?21:26)+'px');
+  const out=[];groups.forEach(g=>{for(let o=0;o<g.ids.length;o+=cap()){const sl=g.ids.slice(o,o+cap());while(sl.length<cap())sl.push(null);out.push({name:o?g.name+' 2':g.name,slots:sl})}});
+  S.pages=out.slice(0,MAXP);S.p=Math.min(S.p,S.pages.length-1);S.i=firstOcc(S.p);S.manual=null;S.sort='manual';settle()}
+
+/* ---------- 板块总览：真的把整块板缩下去，而不是换一个页面 ---------- */
+const SORTS=[['manual','手动摆放'],['color','按颜色'],['uses','按使用频率'],['name','按名称']];
+function ovGeom(){const n=S.pages.length,cols=Math.min(n,3),x0=(W-(cols*MW+(cols-1)*GX))/2,y0=n>3?250:410;return k=>({x:x0+(k%3)*(MW+GX),y:y0+Math.floor(k/3)*(MH+GY)})}
+function ovT(k){const {x,y}=ovGeom()(k),s=W/MW;return {ov:`translate(${-x*s}px,${TOP-y*s}px) scale(${s})`,wrap:`translate(${x}px,${y-TOP}px) scale(${1/s})`}}
+function buildOv(){minis.innerHTML='';const mt=MW/COLS,mi=ICONPX*MW/W;
+  S.pages.forEach(pg=>{const f=document.createElement('div');f.className='mini';f.style.setProperty('--mt',mt+'px');pg._el=f;
+    pg.slots.forEach((id,i)=>{if(!id)return;const im=document.createElement('img');im.className='mi';im.dataset.id=id;im.alt='';im.src=APPS[id].url;
+      im.style.cssText=`width:${mi}px;height:${mi}px;left:${col(i)*mt+(mt-mi)/2}px;top:${row(i)*mt+mt*.44-mi/2}px`;f.appendChild(im)});
+    const c=document.createElement('div');c.className='cap';c.innerHTML=`<b>${pg.name}</b>${pg.slots.filter(Boolean).length} 个应用`;f.appendChild(c);minis.appendChild(f)});
+  sortEl.innerHTML=SORTS.map(s=>`<b>${s[1]}</b>`).join('');layoutOv()}
+function layoutOv(){const g=ovGeom();S.pages.forEach((pg,k)=>{const f=pg._el;if(!f)return;const {x,y}=g(k);f.style.left=x+'px';f.style.top=y+'px';
+    f.classList.toggle('focused',(S.mode==='ov'||S.mode==='ovmove')&&k===S.ovk);f.classList.toggle('grab',S.mode==='ovmove'&&k===S.ovk)});
+  [...sortEl.children].forEach((b,k)=>{b.classList.toggle('on',SORTS[k][0]===S.sort);b.classList.toggle('focused',S.mode==='ovsort'&&k===S.sk)})}
+function openOv(){S.ovk=S.p;S.mode='ov';buildOv();const t=ovT(S.p);
+  ov.classList.add('nt');ov.style.transform=t.ov;ov.style.opacity=0;ov.offsetWidth;ov.classList.remove('nt');
+  ov.style.transform='none';ov.style.opacity=1;wrap.style.transform=t.wrap;wrap.style.opacity=0;topEl.style.opacity=0}
+function closeOv(k){S.p=k;S.i=lastOf(k);settle();S.mode='grid';const t=ovT(k);
+  track.classList.add('nt');cursor.classList.add('nt');wrap.classList.add('nt');render();wrap.style.transform=t.wrap;wrap.offsetWidth;
+  track.classList.remove('nt');cursor.classList.remove('nt');wrap.classList.remove('nt');
+  wrap.style.transform='none';wrap.style.opacity=1;topEl.style.opacity=1;ov.style.transform=t.ov;ov.style.opacity=0}
+const ckey=a=>a.hue>=0?a.hue:1000-a.lum*100;
+function doSort(kind){if(kind===S.sort)return;
+  if(kind==='manual'){if(S.manual)S.pages=S.manual;S.manual=null;S.sort='manual';return}
+  if(S.sort==='manual')S.manual=clonePages();
+  const A=id=>APPS[id],ids=S.pages.flatMap(pg=>pg.slots.filter(Boolean)),names=S.pages.map(p=>p.name);
+  ids.sort({color:(a,b)=>ckey(A(a))-ckey(A(b)),uses:(a,b)=>A(b).uses-A(a).uses,name:(a,b)=>A(a).name.localeCompare(A(b).name,'zh-Hans-CN')}[kind]);
+  const out=[];for(let o=0;o<ids.length;o+=cap()){const sl=ids.slice(o,o+cap());while(sl.length<cap())sl.push(null);out.push({name:names[out.length]||'板块 '+(out.length+1),slots:sl})}
+  S.pages=out;S.sort=kind}
+/* 整理时图标各自飞到新位置（FLIP），能看清每个应用去了哪 */
+function applySort(kind){const old=new Map();minis.querySelectorAll('.mi').forEach(e=>old.set(e.dataset.id,e.getBoundingClientRect()));
+  doSort(kind);S.p=Math.min(S.p,S.pages.length-1);S.i=firstOcc(S.p);S.ovk=Math.min(S.ovk,S.pages.length-1);buildOv();
+  minis.querySelectorAll('.mi').forEach((e,n)=>{const o=old.get(e.dataset.id);if(!o)return;const r=e.getBoundingClientRect(),dx=(o.left-r.left)/SC,dy=(o.top-r.top)/SC;if(!dx&&!dy)return;
+    e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:620,delay:n*7,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'})})}
+
+/* ---------- 各状态下的按键 ---------- */
+const DIR={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]};
+const MODES={
+  grid(k){
+    if(k==='left'||k==='right')moveH(DIR[k][0]);else if(k==='up'||k==='down')moveV(DIR[k][1]);
+    else if(k==='ok')launch();else if(k==='long')openMenu();else if(k==='menu')openOv();else if(k==='back'||k==='home')goHome()},
+  app(k){if(k==='back'||k==='home'){appEl.classList.remove('on');S.mode='grid'}},
+  top(k){const n=S.pages.length,fx=[...tabsEl.children,...document.querySelectorAll('.pill')];
+    if(k==='left'||k==='right'){const t=S.top+DIR[k][0];if(t<0||t>=fx.length)return bump(k);S.top=t;if(t<n){S.p=t;S.i=lastOf(t);settle()}}
+    else if(k==='down'||k==='back')S.mode='grid';else if(k==='up')bump('up');
+    else if(k==='ok'){if(S.top<n)S.mode='grid';else topAct(fx[S.top].dataset.act,fx[S.top])}
+    else if(k==='menu')openOv();else if(k==='home'){S.mode='grid';goHome()}},
+  list(k){const o=S.list;if(k==='up'||k==='down'){const j=o.index+DIR[k][1];if(j>=0&&j<o.items.length){o.index=j;renderList()}}
+    else if(k==='ok')o.items[o.index].act();else if(k==='back'||k==='home')closeList()},
+  sheet(k){const r=SET[S.srow];
+    if(k==='up'||k==='down')S.srow=Math.max(0,Math.min(SET.length-1,S.srow+DIR[k][1]));
+    else if((k==='left'||k==='right')&&r.opts){const v=r.get()+DIR[k][0];if(v>=0&&v<r.opts.length)r.set(v)}
+    else if(k==='ok'){if(r.act)r.act();else r.set((r.get()+1)%r.opts.length)}
+    else if(k==='back'||k==='home'){sheetEl.classList.remove('on');dim.classList.remove('on');S.mode=S.prev;return}
+    renderSheet()},
+  /* 整理：拿起的图标可以去任何一格，和那一格原来的图标对调，别的图标都不动 */
+  move(k){
+    if(k==='ok'||k==='long'){S.mode='grid';S.grab=null;S.manual=null;S.sort='manual';prune();settle();return}
+    if(k==='back'||k==='home'){S.pages=S.snap;[S.p,S.i]=S.snapPos;S.mode='grid';S.grab=null;settle();return}
+    if(!DIR[k])return;let r=row(S.i)+DIR[k][1],c=col(S.i)+DIR[k][0],p=S.p;
+    if(r<0||r>=ROWS)return bump(k);
+    if(c<0){if(p===0)return bump(k);p--;c=COLS-1}
+    if(c>=COLS){if(p===S.pages.length-1){if(S.pages.length>=MAXP||S.pages[p].slots.filter(Boolean).length<=1)return bump(k);S.pages.push({name:'新板块',slots:Array(cap()).fill(null)})}p++;c=0}
+    const j=r*COLS+c,a=S.pages[S.p].slots,b=S.pages[p].slots,t=b[j];b[j]=a[S.i];a[S.i]=t;S.p=p;S.i=j},
+  ov(k){const n=S.pages.length;
+    if(k==='left'||k==='right'){const j=S.ovk+DIR[k][0];if(j<0||j>=n||Math.floor(j/3)!==Math.floor(S.ovk/3))return bump(k);S.ovk=j}
+    else if(k==='down'){const j=S.ovk+3;if(j<n)S.ovk=j;else if(Math.floor((n-1)/3)>Math.floor(S.ovk/3))S.ovk=n-1;else bump(k)}
+    else if(k==='up'){if(S.ovk>=3)S.ovk-=3;else{S.mode='ovsort';S.sk=Math.max(0,SORTS.findIndex(s=>s[0]===S.sort))}}
+    else if(k==='ok')closeOv(S.ovk);else if(k==='long')S.mode='ovmove';else if(k==='back'||k==='menu'||k==='home')closeOv(Math.min(S.p,n-1))},
+  ovsort(k){if(k==='left'||k==='right'){const j=S.sk+DIR[k][0];if(j<0||j>=SORTS.length)return bump(k);S.sk=j}
+    else if(k==='ok')applySort(SORTS[S.sk][0]);else if(k==='down'||k==='back')S.mode='ov';else if(k==='up')bump(k);else if(k==='menu'||k==='home')closeOv(S.p)},
+  ovmove(k){const n=S.pages.length;
+    if(DIR[k]){const j=S.ovk+DIR[k][0]+DIR[k][1]*3;if(j<0||j>=n||(DIR[k][0]&&Math.floor(j/3)!==Math.floor(S.ovk/3)))return bump(k);
+      const home=S.pages[S.p],t=S.pages[j];S.pages[j]=S.pages[S.ovk];S.pages[S.ovk]=t;S.ovk=j;S.p=S.pages.indexOf(home);tabSig=''}
+    else if(k==='ok'||k==='long'||k==='back')S.mode='ov'},
+};
+const LONG={grid:1,ov:1,move:1,ovmove:1};
+function key(k){if(k==='long'&&!LONG[S.mode])k='ok';MODES[S.mode](k);render()}
+
+/* OK 键：按下即下沉；松开算短按，按住 0.48 秒算长按 */
+let okT=0,okLong=false,okHeld=false;
+function pressFx(on){if(S.mode!=='grid')on=false;cursor.classList.toggle('pressed',on);const id=cur();document.querySelectorAll('.item.pressed').forEach(e=>e.classList.remove('pressed'));if(on&&id)APPS[id].el.classList.add('pressed')}
+function okDown(){if(okHeld)return;okHeld=true;okLong=false;pressFx(true);okT=setTimeout(()=>{okLong=true;pressFx(false);key('long')},480)}
+function okUp(){if(!okHeld)return;okHeld=false;clearTimeout(okT);pressFx(false);if(!okLong)key('ok')}
+const KM={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Escape:'back',Backspace:'back',h:'home',H:'home',m:'menu',M:'menu',ContextMenu:'menu'};
+function toggleGallery(on){gallery.classList.toggle('on',on)}
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  if(gallery.classList.contains('on')){if(e.key==='Escape'||e.key==='i'||e.key==='I'||e.key==='Backspace')toggleGallery(false);return}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)okDown();return}
+  if(e.key==='i'||e.key==='I')return toggleGallery(true);
+  const k=KM[e.key];if(k){e.preventDefault();key(k)}});
+addEventListener('keyup',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();okUp()}});
+document.querySelectorAll('#deck .k').forEach(b=>{const k=b.dataset.k;let rep=0;
+  const stopRep=()=>{clearTimeout(rep);clearInterval(rep)};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();if(k==='gallery')return toggleGallery(true);if(k==='ok')return okDown();key(k);
+    if(DIR[k]){stopRep();rep=setTimeout(()=>{rep=setInterval(()=>key(k),110)},380)}});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{stopRep();if(k==='ok')okUp()}))});
+document.querySelectorAll('.pill').forEach((el,n)=>el.addEventListener('click',()=>{if(S.mode!=='grid'&&S.mode!=='top')return;S.mode='top';S.top=S.pages.length+n;render();key('ok')}));
+gallery.addEventListener('click',()=>toggleGallery(false));
+
+(async function start(){
+  fit();tick();setInterval(tick,10000);
+  await rasterAll();
+  buildItems();
+  gallery.innerHTML=`<h2>图标总表 · ${DEF.length} 个</h2><p>每个图标载入时渲染一次成 512 × 512 位图，下面就是那些位图。点任意处或按 Esc 关闭。</p><div class="gg">${DEF.map(d=>`<figure><img src="${APPS[d[0]].url}" alt="">${d[1]}</figure>`).join('')}</div>`;
+  settle();stage.classList.add('nt');render();stage.offsetWidth;stage.classList.remove('nt');
+  window.__tile={S,key,APPS};
+})();
+</script>
+</body>
+</html>
