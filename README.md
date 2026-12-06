@@ -11,9 +11,9 @@ across and three down. It is a fork of [CleanYourTV](https://github.com/Gathin23
 tools, the TV lists and the launcher's plumbing are CleanYourTV's, and TileTV replaces the launcher's home screen.
 
 <p align="center">
-  <img src="docs/tiletv-home-paper.jpg" width="880" alt="Two rows of the TileTV home screen on the Paper wall: twelve apps, each a cell of an engraved grid with its icon and its name. The first cell is focused and stands out of the wall.">
+  <img src="docs/tiletv-home-paper.jpg" width="880" alt="The whole TileTV home screen on the Paper wall: the clock and date at the top left, Ethernet and Settings pills at the top right, and a grid of six by three cells below. Eleven apps fill the first row and most of the second: Netflix, Prime Video, YouTube, Apple TV, Disney+, HBO Max, Kodi, Play Store, Plex, Settings and Spotify, each drawn as one object with its name. The third row is empty. Netflix is focused and stands out of the wall.">
 </p>
-<p align="center"><em>The Paper wall on a OnePlus TV, Android 10. The focused tile stands out of the wall.</em></p>
+<p align="center"><em>The Paper wall with eleven apps. The focused tile stands out of the wall, and Settings, which has no icon in the set, sits in the ceramic badge.</em></p>
 
 [The home screen](#the-home-screen) · [The icon set](#the-icon-set) · [Try it on a TV](#try-it-on-a-tv) ·
 [Where things are](#where-things-are) · [CleanYourTV's README](#start-here)
@@ -22,7 +22,7 @@ tools, the TV lists and the launcher's plumbing are CleanYourTV's, and TileTV re
 
 - **One wall of tiles.** Each app is a whole cell of an engraved grid, drawn as a single object with its name under
   it. An app that has no icon in the set yet gets its own icon set into a ceramic badge.
-- **It moves like objects do.** The focused tile lifts out of the wall. Opening an app turns its tile over until it
+- **It moves like objects do** ([see it](#in-motion)). The focused tile lifts out of the wall. Opening an app turns its tile over until it
   fills the screen, and coming back folds it into its place again. Moving an app slides the two tiles past each
   other, and when an app is uninstalled the tiles after it close the gap one after another.
 - **Five walls to choose from, on the TV.** Four dark silks (Midnight, Emerald, Oxblood, Gold) and Paper, a warm
@@ -35,9 +35,34 @@ tools, the TV lists and the launcher's plumbing are CleanYourTV's, and TileTV re
   `INTERNET` permission.
 
 <p align="center">
-  <img src="docs/tiletv-home-emerald.jpg" width="880" alt="The same two rows of the TileTV home screen on the Emerald wall: dark green silk lying in long folds, with the names in white.">
+  <img src="docs/tiletv-home-emerald.jpg" width="880" alt="The same home screen on the Emerald wall: dark green silk lying in long folds, with the clock and the names in white. YouTube now comes first and Netflix, second, is focused.">
 </p>
-<p align="center"><em>Emerald, one of the four silks, on the same TV.</em></p>
+<p align="center"><em>Emerald, one of the four silks.</em></p>
+
+### In motion
+
+**Open and close.** OK turns the tile over until it fills the screen and the app comes up behind it, with nothing
+held in between. Back folds the app into its tile again.
+
+<p align="center">
+  <img src="docs/tiletv-open.gif" width="880" alt="Kodi is focused on the Paper wall. Its tile turns over towards the viewer and grows until it fills the screen, Kodi's dark blue start screen appears, and on Back it shrinks and folds into its cell again.">
+</p>
+
+**Move.** Hold OK on a tile and pick **Move**: the other tiles step back, the arrows carry the app, and each tile it
+passes slides into the place it left. OK puts it down.
+
+<p align="center">
+  <img src="docs/tiletv-move.gif" width="880" alt="YouTube is focused in the third place. Its menu opens with Move and App info; after Move the other tiles fade back, a hint at the bottom reads Arrows move it, OK places it, and YouTube moves left twice, past Prime Video and Netflix, into the first place.">
+</p>
+
+**Uninstall.** When an app goes, the tiles after it close the gap one after another.
+
+<p align="center">
+  <img src="docs/tiletv-uninstall.gif" width="880" alt="Plex disappears from the second row, and Settings and Spotify, the tiles after it, slide one place left in turn to close the gap.">
+</p>
+
+<p align="center"><em>The screenshots and recordings above are from the Android TV emulator (Android 14, 1920 × 1080), with the
+set's icons for these apps built into the launcher.</em></p>
 
 Everything TileTV adds is switched in [`launcher/app/src/main/res/values/tile_home.xml`](launcher/app/src/main/res/values/tile_home.xml);
 `tile_home` set to `false` brings back the CleanYourTV grid.
