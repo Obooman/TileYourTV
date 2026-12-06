@@ -6,13 +6,13 @@
   html, body { margin: 0; background: #E9E3D7; }
   #stage { position: relative; width: 640px; height: 360px; overflow: hidden; }
   canvas { position: absolute; inset: 0; }
-  #tile { position: absolute; left: 180px; top: 34px; }
+  #tile { position: absolute; left: 160px; top: 20px; }
+  #tile img { display: block; width: 320px; height: 320px; filter: drop-shadow(3px 9px 7px rgba(60,40,10,.34)); }
 </style>
 <div id="stage">
   <canvas id="wall" width="640" height="360"></canvas>
   <div id="tile"></div>
 </div>
-<script src="icons.js"></script>
 <script>
 // The launcher's paper wall (TileWallpaper.renderPaper and paperTile), drawn the same way.
 function hash(ix,iy){let h=Math.imul(ix,374761393)+Math.imul(iy,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>8)/16777216}
@@ -26,5 +26,5 @@ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
   const l=0.905+cloud*0.035+tooth*0.03+fibre*0.02-0.03*(dx*dx+dy*dy),i=(y*W+x)*4;
   d[i]=Math.min(255,l*255);d[i+1]=Math.min(255,l*0.975*255);d[i+2]=Math.min(255,l*0.925*255);d[i+3]=255}
 g.putImageData(img,0,0);
-document.getElementById('tile').innerHTML=svg(TILE,280);
+document.getElementById('tile').innerHTML='<img src="../icons/tile.png" alt="">';
 </script>

@@ -21,7 +21,6 @@
   <div class="cell" style="left:580px"><div class="icon" id="user"></div><div class="name">Your</div></div>
   <div class="cell" style="left:1020px"><div class="icon" id="tv"></div><div class="name">TV</div></div>
 </div>
-<script src="icons.js"></script>
 <script>
 // The launcher's paper wall (TileWallpaper.renderPaper and paperTile), drawn the same way.
 function hash(ix,iy){let h=Math.imul(ix,374761393)+Math.imul(iy,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>8)/16777216}
@@ -39,9 +38,7 @@ g.putImageData(img,0,0);
 function line(x,y,w,h){g.fillStyle='rgba(80,60,30,.20)';g.fillRect(x-1.5,y-1.5,w||1.5,h||1.5);g.fillStyle='rgba(255,255,255,.9)';g.fillRect(x,y,w||1.5,h||1.5)}
 for(const x of [140,580,1020,1460]) line(x,0,0,H);
 for(const y of [60,500]) line(0,y,W,0);
-document.getElementById('tile').innerHTML=svg(TILE,252);
-// The person and the television are icons of the launcher's own set, with the shadow the tile is drawn with.
+// The three icons are the launcher's own (design/icons), each with the same soft shadow on the paper.
 const own = name => `<img src="../icons/${name}.png" width="282" height="282" alt="" style="display:block;filter:drop-shadow(3px 9px 7px rgba(60,40,10,.34))">`;
-document.getElementById('user').innerHTML=own('your');
-document.getElementById('tv').innerHTML=own('tv');
+for (const [cell, icon] of [['tile', 'tile'], ['user', 'your'], ['tv', 'tv']]) document.getElementById(cell).innerHTML = own(icon);
 </script>

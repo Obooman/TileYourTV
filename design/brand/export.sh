@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Renders the README header and the logo from header.html and logo.html with headless Chrome.
+# Renders the README header, the logo and the launcher's banner and icon with headless Chrome, from header.html,
+# logo.html and banner.html, which place icons of design/icons (tile.png, your.png, tv.png) on the paper wall.
 # Usage: design/brand/export.sh   (writes docs/tiletv-header.png, docs/tiletv-logo.png and the launcher's
 # banner.webp and ic_launcher.webp; needs Chrome, cwebp and macOS's sips)
 set -euo pipefail
