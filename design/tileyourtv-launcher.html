@@ -578,6 +578,10 @@ const DEF=[
  ['lebo','乐播','badge',215,.45,21],['bowel','Bowel','badge',75,.55,16],
  ['smarttube','SmartTube','badge',2,.5,71],['filmly','网易爆米花','badge',4,.6,43],['emby','Emby','badge',115,.5,29],['nova','Nova','badge',205,.6,23],['airplay','AirPlay','badge',212,.6,36],['sendfiles','Send Files','badge',190,.45,12],
  ['xplore','X-plore','badge',-1,.25,18],['projectivy','Projectivy','badge',20,.55,9],['buttonmapper','Button Mapper','badge',210,.5,5],['aurora','Aurora Store','badge',235,.8,14],['aptoide','Aptoide TV','badge',15,.5,7],['sideload','Sideload Launcher','badge',-1,.3,16],
+ ['stremio','Stremio','badge',255,.5,19],['tivimate','TiviMate','badge',215,.2,13],['mxplayer','MX Player','badge',215,.55,22],['downloader','Downloader','badge',22,.55,11],['steamlink','Steam Link','badge',220,.25,8],['ytkids','YouTube Kids','badge',2,.55,17],
+ ['disneyplus','Disney+','badge',215,.3,64],['hbomax','HBO Max','badge',-1,.12,48],['appletv','Apple TV','badge',-1,.1,45],['hulu','Hulu','badge',125,.5,31],['paramount','Paramount+','badge',225,.4,26],['peacock','Peacock','badge',-1,.9,21],
+ ['crunchyroll','Crunchyroll','badge',22,.55,25],['tubi','Tubi','badge',275,.35,15],['pluto','Pluto TV','badge',52,.5,14],['ytmusic','YouTube Music','badge',0,.35,37],['tencent','云视听极光','badge',205,.55,69],['qiyiguo','银河奇异果','badge',95,.5,62],
+ ['mango','芒果 TV','badge',32,.6,54],['youku','酷喵','badge',200,.6,41],['cctv','央视影音','badge',300,.6,33],['dangbei','当贝市场','badge',212,.5,30],['qqmusic','QQ 音乐','badge',50,.6,35],['netease','网易云音乐','badge',0,.2,42],
 ];
 const APPS={};
 async function rasterAll(){
@@ -613,7 +617,8 @@ const S={mode:'grid',p:0,i:0,wantC:0,wantR:0,top:0,sort:'manual',manual:null,hid
     {name:'影音',slots:['prime','spotify','kodi','plex','vlc','twitch','jellyfin','movie','radio','sport','news','ktv','kids','fit','cam','aikan','av','home']},
     /* 板块的格子位置固定：留空就是留空，不会自动补位 */
     {name:'工具',slots:['usb','wifi','remote','lebo','bowel',n_, n_,'clean',n_,'sleep',n_,n_, n_,n_,'all',n_,n_,n_]},
-    {name:'更多',slots:['smarttube','filmly','emby','nova','airplay','sendfiles', 'xplore','projectivy','buttonmapper','aurora','aptoide','sideload', n_,n_,n_,n_,n_,n_]},
+    {name:'更多',slots:['smarttube','filmly','emby','nova','airplay','sendfiles', 'xplore','projectivy','buttonmapper','aurora','aptoide','sideload', 'stremio','tivimate','mxplayer','downloader','steamlink','ytkids']},
+    {name:'流媒体',slots:['disneyplus','hbomax','appletv','hulu','paramount','peacock', 'crunchyroll','tubi','pluto','ytmusic','tencent','qiyiguo', 'mango','youku','cctv','dangbei','qqmusic','netease']},
   ]};
 const clonePages=()=>S.pages.map(pg=>({...pg,slots:[...pg.slots]}));
 const occ=(p,i)=>S.pages[p].slots[i];
