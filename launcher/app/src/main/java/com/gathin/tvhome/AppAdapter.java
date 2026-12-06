@@ -83,6 +83,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         int ambient;
         /** uniform_tiles card fill, top and bottom colour; null until sampled from the icon. */
         int[] backdrop;
+        /** tile_home: the cell's icon (TileIcons), made off the main thread; null until it arrives. */
+        Drawable tileIcon;
+        /** The side, in pixels, tileIcon was asked for at; 0 when it has not been asked for since reload(). */
+        int tileIconSide;
+        /** tile_home: installed since the tiles' order was last saved, and not opened yet (TileNew). */
+        boolean isNew;
+        /** tile_home: when the app was first installed, read only for tiles the saved order has no place for. */
+        long installedAt;
 
         Entry(String label, ComponentName component, Drawable banner, Drawable icon) {
             this(APP, label, component, banner, icon, null, 0);
@@ -224,6 +232,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Packages drawn from their icon and name even when they have a banner (config.xml icon_tiles). */
     private final Set<String> iconTiles;
     private final List<Entry> items = new ArrayList<>();
+    /** TileTV home (tile_home): cells of item_tile.xml with icons, instead of banner cards. */
+    private final boolean tileHome;
+    /** tile_open_flip: a cell turns over and fills the screen as its app opens (TileFlip). */
+    private final boolean tileOpenFlip;
 
     AppAdapter(Context ctx, TileListener listener, int dockSize, Config cfg) {
         this.ctx = ctx;
@@ -241,16 +253,19 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.focusOvershoot = cfg.focusOvershoot;
         this.rowsBelowDock = cfg.rowsBelowDock;
         this.dockTitle = cfg.dockTitle;
-        this.dockRow = cfg.dockRow;
-        this.singleRow = cfg.singleRow;
+        // tile_home is always one plain grid: no dock band, no sideways row.
+        this.dockRow = cfg.dockRow && !TileHome.enabled(ctx);
+        this.singleRow = cfg.singleRow && !TileHome.enabled(ctx);
         this.restNameAlpha = cfg.alwaysShowNames ? 0.75f : 0f;
-        this.cinematic = cfg.cinematicHome;
+        this.cinematic = cfg.cinematicHome && !TileHome.enabled(ctx);
         this.launchActions = cfg.launchActions;
         this.iconTiles = new HashSet<>(Arrays.asList(ctx.getResources().getStringArray(R.array.icon_tiles)));
         this.tileMenu = cfg.tileMenu;
         this.appLabels = cfg.appLabels;
         this.appBanners = cfg.appBanners;
         this.uniformTiles = cfg.uniformTiles;
+        this.tileHome = TileHome.enabled(ctx);
+        this.tileOpenFlip = tileHome && ctx.getResources().getBoolean(R.bool.tile_open_flip);
         // Tiles keep their identity across reload(), so a focused tile stays on its app instead of
         // its view being rebound to whatever app now sits in that slot.
         setHasStableIds(true);
@@ -303,23 +318,37 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (!seen.add(pkg + '\n' + label)) continue;
             Drawable banner = null;
             // uniform_tiles draws the icon, so an app's banner is never loaded. A module card keeps its banner.
-            if (!(uniformTiles && card == null)) {
+            if (!(uniformTiles && card == null) && !tileHome) {
                 banner = bundledBanner(appBanners.get(pkg));
                 if (banner == null) banner = iconTiles.contains(pkg) ? iconBanner(ri.loadIcon(pm)) : loadBanner(pm, ri);
             }
             // The icon is only drawn (and sampled for the glow) when there is no banner, so a tile with a
             // banner skips loading and decoding it.
-            Drawable icon = banner == null ? ri.loadIcon(pm) : null;
+            Drawable icon = banner == null || tileHome ? ri.loadIcon(pm) : null;
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
                 fresh.add(new Entry(label, component, banner, icon));
             }
         }
+        // tile_home: apps the saved order has no place for have arrived since it was saved. They go last, in the order
+        // they were installed, instead of by the rule below, which would slot them in among the others.
+        final boolean arrivalsLast = tileHome && !savedRanks.isEmpty();
+        if (arrivalsLast) {
+            for (Entry e : fresh) {
+                if (savedRanks.containsKey(e.component.flattenToShortString())) continue;
+                try {
+                    e.installedAt = pm.getPackageInfo(e.pkg, 0).firstInstallTime;
+                } catch (PackageManager.NameNotFoundException gone) {
+                    e.installedAt = Long.MAX_VALUE;
+                }
+            }
+        }
         Collections.sort(fresh, (a, b) -> {
             // The owner's own order first; tiles it does not know (new installs) follow by the rule below.
             int saved = Order.compare(savedRanks, a.component.flattenToShortString(), b.component.flattenToShortString());
             if (saved != 0) return saved;
+            if (arrivalsLast && a.installedAt != b.installedAt) return Long.compare(a.installedAt, b.installedAt);
             int fa = favourites.indexOf(a.pkg), fb = favourites.indexOf(b.pkg);
             if (fa >= 0 || fb >= 0) {
                 if (fa < 0) return 1;
@@ -344,6 +373,21 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         for (int i = 0; i < emptySlots; i++) {
             fresh.add(docked + i, new Entry(Entry.EMPTY, "", new ComponentName(ctx, "empty-dock-slot-" + i),
                     null, null, null, 0));
+        }
+        if (tileHome) {
+            List<String> keys = new ArrayList<>();
+            for (Entry e : fresh) if (e.kind != Entry.EMPTY && e.kind != Entry.HOME_SETTINGS) keys.add(e.component.flattenToShortString());
+            List<String> arrived = TileNew.arrived(savedRanks, keys);
+            Set<String> marked = TileNew.marked(ctx, keys, arrived);
+            for (Entry e : fresh) e.isNew = marked.contains(e.component.flattenToShortString());
+            // The order is saved the first time Home is built and whenever an app arrives (MainActivity), which is
+            // what gives every app a place and so tells the next arrival apart.
+            orderToSave = savedRanks.isEmpty() || !arrived.isEmpty();
+            // The cells keep the icons they show while the fresh entries have theirs made again in the
+            // background (an updated app may have a new one), so a reload never blanks the grid.
+            Map<ComponentName, Drawable> had = new HashMap<>();
+            for (Entry e : items) if (e.tileIcon != null) had.put(e.component, e.tileIcon);
+            for (Entry e : fresh) e.tileIcon = had.get(e.component);
         }
         items.clear();
         items.addAll(fresh);
@@ -406,6 +450,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         if (viewType == 1) {
             View row = LayoutInflater.from(ctx).inflate(R.layout.row_app_library, parent, false);
             View button = row.findViewById(R.id.btnLibrary);
+            TilePaper.pill((TextView) button);
             button.setOnClickListener(v -> listener.onLibraryRequested());
             button.setOnFocusChangeListener((v, focused) -> { if (focused) listener.onLibraryFocused(); });
             button.setOnKeyListener((v, key, event) -> {
@@ -415,6 +460,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                         || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
             });
             return new RecyclerView.ViewHolder(row) { };
+        }
+        if (tileHome) {
+            View cell = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_tile, parent, false);
+            TileHolder holder = new TileHolder(cell, listener, animations, reducedMotion);
+            // The icon is made at the size the cell gives it: ask once that is known, and again if it changes.
+            holder.icon.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> requestTileIcon(holder));
+            return holder;
         }
         View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app, parent, false);
         float density = parent.getResources().getDisplayMetrics().density;
@@ -464,6 +516,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @SuppressWarnings("deprecation")
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         if (isLibraryAt(position)) return;
+        if (holder instanceof TileHolder) {
+            bindTile((TileHolder) holder, items.get(position));
+            return;
+        }
         Holder h = (Holder) holder;
         Entry e = items.get(position);
         if (e.kind == Entry.EMPTY) {
@@ -515,29 +571,208 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             h.label.setVisibility(uniformTiles ? View.GONE : View.VISIBLE);
         }
         h.card.setOnClickListener(v -> launch(e));
-        h.card.setOnLongClickListener(v -> {
-            if (tileMenu) {
-                int pos = h.getBindingAdapterPosition();
-                if (pos != RecyclerView.NO_POSITION) listener.onTileLongPress(pos, v);
-                return true;
-            }
-            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ctx.startActivity(i);
-            } catch (ActivityNotFoundException ignored) {
-            }
+        h.card.setOnLongClickListener(v -> longPress(h, v, e));
+    }
+
+    /** Hold OK on a tile: the tile menu (tile_menu), or else the app's App info screen. */
+    private boolean longPress(RecyclerView.ViewHolder h, View v, Entry e) {
+        if (tileMenu) {
+            int pos = h.getBindingAdapterPosition();
+            if (pos != RecyclerView.NO_POSITION) listener.onTileLongPress(pos, v);
             return true;
+        }
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + e.pkg));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            ctx.startActivity(i);
+        } catch (ActivityNotFoundException ignored) {
+        }
+        return true;
+    }
+
+    private void bindTile(TileHolder h, Entry e) {
+        h.bound = e;
+        if (e.kind == Entry.EMPTY) {
+            h.card.setVisibility(View.INVISIBLE);
+            h.card.setFocusable(false);
+            showTileIcon(h, false);
+            h.card.setOnClickListener(null);
+            h.card.setOnLongClickListener(null);
+            return;
+        }
+        h.card.setVisibility(View.VISIBLE);
+        h.card.setFocusable(true);
+        h.card.setContentDescription(e.label);
+        h.name.setText(e.isNew ? TileNew.name(ctx, e.name) : e.name);
+        showTileIcon(h, false);
+        requestTileIcon(h);
+        // A rebind after reload() can hit the focused cell: put it in its focused state without replaying the motion.
+        TileHome.focus(h.cell, h.card.isFocused(), false, false);
+        h.card.setOnClickListener(v -> launchTile(h, e));
+        h.card.setOnLongClickListener(v -> longPress(h, v, e));
+    }
+
+    /**
+     * OK on a TileTV cell. The app is started at once; with tile_open_flip the cell then turns over and grows to
+     * fill the screen (TileFlip) while the app is on its way, and the app's window fades in over it. A tile that
+     * opens no app of its own (a TV input, Default home), or animations off, opens with no turn.
+     */
+    private void launchTile(TileHolder h, Entry e) {
+        boolean flip = tileOpenFlip && animations && !reducedMotion && ctx instanceof Activity
+                && e.kind != Entry.HOME_SETTINGS && LaunchActions.inputId(launchAction(e)) == null;
+        if (!launch(e)) return;
+        if (e.isNew) {
+            // Opened once: it is one of the apps now, and its name loses the dot.
+            e.isNew = false;
+            TileNew.opened(ctx, e.component.flattenToShortString());
+            h.name.setText(e.name);
+        }
+        launched = e;
+        launchedAt = android.os.SystemClock.uptimeMillis();
+        launchedWithFlip = flip;
+        opened = flip ? e : null;
+        if (!flip) return;
+        Activity home = (Activity) ctx;
+        home.overridePendingTransition(R.anim.tile_open_enter, R.anim.tile_open_exit);
+        TileFlip.play(home, h.card, h.icon, e.tileIcon);
+    }
+
+    /** tile_home: the last reload() found the tiles' order not saved yet, or an app that has arrived since. */
+    private boolean orderToSave;
+
+    /** True once after such a reload: the caller saves the order as it now stands (movableKeys). */
+    boolean takeOrderToSave() {
+        boolean save = orderToSave;
+        orderToSave = false;
+        return save;
+    }
+
+    /** The app whose cell turned over to open it, until Home is back in front and the cell has folded back. */
+    private Entry opened;
+
+    /**
+     * Home is in front again after an app that a cell turned over to open: the cell folds back out of the screen
+     * into its place (TileFlip.back). With no such app, or its cell off screen, nothing is left over Home.
+     */
+    void foldBack(Activity home) {
+        Entry e = opened;
+        opened = null;
+        RecyclerView grid = tileGrid;
+        if (e != null && grid != null && animations && !reducedMotion) {
+            for (int i = 0; i < grid.getChildCount(); i++) {
+                RecyclerView.ViewHolder vh = grid.getChildViewHolder(grid.getChildAt(i));
+                if (vh instanceof TileHolder && ((TileHolder) vh).bound == e) {
+                    TileHolder h = (TileHolder) vh;
+                    TileFlip.back(home, h.card, h.icon, e.tileIcon);
+                    return;
+                }
+            }
+        }
+        TileFlip.dismiss(home);
+    }
+
+    /** Home was asked for by its button: no cell folds back. */
+    void forgetOpened() {
+        opened = null;
+    }
+
+    /** The app the last OK on a cell started, until Home has been seen again; when; and whether its cell turned over. */
+    private Entry launched;
+    private long launchedAt;
+    private boolean launchedWithFlip;
+    /** Home back in front this soon after starting an app is the app being stopped, not someone pressing Back. */
+    private static final long BOUNCE_MS = 400;
+
+    /**
+     * Home is in front again (MainActivity.onResume). If that is within a moment of opening an app from a cell,
+     * the app did not come up: on OnePlus and OPPO TVs a system service (com.heytap.tvapiservice) force-stops,
+     * once a second, the app it takes to be in the background, and an app whose activity has been started but is
+     * not on screen yet counts as one. To the person it is an app that needs a second press of OK. So it is
+     * started again, once; the turning cell stays up meanwhile. True when it was.
+     */
+    boolean reopenBouncedApp() {
+        Entry e = launched;
+        launched = null;
+        if (e == null || android.os.SystemClock.uptimeMillis() - launchedAt > BOUNCE_MS || !items.contains(e)) return false;
+        if (!launch(e)) return false;
+        if (launchedWithFlip && ctx instanceof Activity) {
+            ((Activity) ctx).overridePendingTransition(R.anim.tile_open_enter, R.anim.tile_open_exit);
+        }
+        return true;
+    }
+
+    /** The launch_actions entry for this tile's app, or null. */
+    private String launchAction(Entry e) {
+        return AMAZON_STORE.equals(e.pkg) ? AMAZON_STORE_ACTION : launchActions.get(e.pkg);
+    }
+
+    /** The grid, to find the cell an icon that has just been made belongs to. */
+    private RecyclerView tileGrid;
+
+    @Override
+    public void onAttachedToRecyclerView(@NonNull RecyclerView recyclerView) {
+        tileGrid = recyclerView;
+    }
+
+    @Override
+    public void onDetachedFromRecyclerView(@NonNull RecyclerView recyclerView) {
+        if (tileGrid == recyclerView) tileGrid = null;
+    }
+
+    /** A cell kept off screen without a rebind comes back: its icon may have arrived, or its size changed, meanwhile. */
+    @Override
+    public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+        if (!(holder instanceof TileHolder)) return;
+        showTileIcon((TileHolder) holder, false);
+        requestTileIcon((TileHolder) holder);
+    }
+
+    /** Shows the bound app's icon in the cell, if it is not the one there already; a first icon may fade in. */
+    private void showTileIcon(TileHolder h, boolean fade) {
+        Drawable icon = h.bound == null ? null : h.bound.tileIcon;
+        Drawable shown = h.icon.getDrawable();
+        if (shown == icon) return;
+        h.icon.animate().cancel();
+        ((TileCell) h.card).setIcon(icon);
+        if (fade && shown == null && icon != null && animations && !reducedMotion) {
+            h.icon.setAlpha(0f);
+            h.icon.animate().alpha(1f).setDuration(200).start();
+        } else {
+            h.icon.setAlpha(1f);
+        }
+    }
+
+    /**
+     * Has the bound app's icon made at the size the cell draws it, unless that is the one it has or one already
+     * on its way. The work is TileIcons' worker thread's; the icon arrives here on the main thread.
+     */
+    private void requestTileIcon(TileHolder h) {
+        final Entry e = h.bound;
+        final int side = h.icon.getWidth();
+        if (e == null || e.kind == Entry.EMPTY || side <= 0 || e.tileIconSide == side) return;
+        e.tileIconSide = side;
+        TileIcons.load(ctx, e.pkg, e.icon != null ? e.icon : e.banner, side, icon -> {
+            if (e.tileIconSide != side) return;   // the cell changed size meanwhile: another one is on its way
+            e.tileIcon = icon;
+            RecyclerView grid = tileGrid;
+            if (grid == null) return;
+            for (int i = 0; i < grid.getChildCount(); i++) {
+                RecyclerView.ViewHolder vh = grid.getChildViewHolder(grid.getChildAt(i));
+                if (vh instanceof TileHolder && ((TileHolder) vh).bound == e) showTileIcon((TileHolder) vh, true);
+            }
         });
     }
 
-    /** Opens the tile's activity by explicit component, with no extras: a card can name nothing else. */
+    /**
+     * Opens the tile's activity by explicit component, with no extras: a card can name nothing else. True when an
+     * activity was started.
+     */
     @SuppressWarnings("deprecation")
-    private void launch(Entry e) {
+    private boolean launch(Entry e) {
         if (e.kind == Entry.HOME_SETTINGS) {
             ctx.startActivity(new Intent(ctx, HomeSettingsActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return;
+            return true;
         }
         Intent i = new Intent(Intent.ACTION_MAIN)
                 .setComponent(e.component)
@@ -545,11 +780,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         // TV apps launch with the same leanback intent as from the stock launcher or the remote, so an app
         // already running resumes instead of restarting; only phone apps added from the library use plain MAIN.
         if (leanbackPackages.contains(e.pkg)) i.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        String action = AMAZON_STORE.equals(e.pkg) ? AMAZON_STORE_ACTION : launchActions.get(e.pkg);
+        String action = launchAction(e);
         String inputId = LaunchActions.inputId(action);
         if (inputId != null) {
             listener.onOpenInput(inputId);
-            return;
+            return false;
         }
         if (action != null) {
             // NEW_TASK only: with RESET_TASK_IF_NEEDED, Android just brings a running task of the app to the front
@@ -563,8 +798,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (advancedEffects && !reducedMotion && ctx instanceof Activity) {
                 ((Activity) ctx).overridePendingTransition(R.anim.app_open_enter, R.anim.app_open_exit);
             }
+            return true;
         } catch (Exception ex) {
             Toast.makeText(ctx, ctx.getString(R.string.cant_open, e.label), Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
@@ -682,6 +919,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     float focusScale() {
+        if (tileHome) return animations ? TileHome.CELL_SCALE : 1f;
         return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
     }
 
@@ -909,6 +1147,45 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Corner radius for a tile of this width: 16dp at the design width, proportionally less when smaller. */
     static float cornerRadius(int tileWidthPx, float density) {
         return 16f * density * Math.min(1f, tileWidthPx / (DESIGN_W_DP * density));
+    }
+
+    /** A TileTV cell (item_tile.xml). Its root is the focusable card, so MainActivity's R.id.card lookups find it. */
+    static final class TileHolder extends RecyclerView.ViewHolder {
+        final View card;
+        final ImageView icon;
+        final TextView name;
+        final TileHome.Cell cell;
+        /** The entry this cell shows, from its last bind. */
+        Entry bound;
+
+        TileHolder(View v, TileListener listener, boolean animations, boolean reducedMotion) {
+            super(v);
+            card = v;
+            icon = v.findViewById(R.id.icon);
+            name = v.findViewById(R.id.name);
+            cell = new TileHome.Cell(v, v.findViewById(R.id.tileShadow), v.findViewById(R.id.tilePanel), icon, name,
+                    v.findViewById(R.id.tileSheen));
+            if (TileWallpaper.look(v.getContext()).paper) {
+                // On the paper wallpaper names are printed in dark ink, with no shadow to lift them off a dark wall.
+                name.setTextColor(TileWallpaper.INK);
+                name.setShadowLayer(0f, 0f, 0f, 0);
+            }
+            card.setOnKeyListener((view, keyCode, event) -> {
+                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                if (keyCode != KeyEvent.KEYCODE_DPAD_UP && keyCode != KeyEvent.KEYCODE_DPAD_DOWN
+                        && keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (TileFlip.showing) return true;   // the cell is turning over to open its app
+                TileHome.noteKey(keyCode);   // the next focused cell leans this way
+                int pos = getBindingAdapterPosition();
+                return listener != null && pos != RecyclerView.NO_POSITION && listener.onTileVerticalKey(pos, keyCode);
+            });
+            ((TileCell) v).setPressListener(pressed -> TileHome.press(cell, pressed, animations, reducedMotion));
+            card.setOnFocusChangeListener((view, focused) -> {
+                TileHome.focus(cell, focused, animations, reducedMotion);
+                int pos = getBindingAdapterPosition();
+                if (focused && listener != null && pos != RecyclerView.NO_POSITION) listener.onTileFocused(pos, view);
+            });
+        }
     }
 
     static final class Holder extends RecyclerView.ViewHolder {

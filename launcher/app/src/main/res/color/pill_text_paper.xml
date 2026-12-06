@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The paper wallpaper (TileWallpaper "paper"): a pill's text and icon are dark ink. Focused, as pill_text. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#FF111111" />
+    <item android:color="#FF24221F" />
+</selector>

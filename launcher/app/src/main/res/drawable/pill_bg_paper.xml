@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- pill_bg for the paper wallpaper (TileWallpaper "paper"): a faint ink wash on the light wall; the focused pill is
+     white with a dark outline, since white alone would not stand out from the paper. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <stroke android:width="2dp" android:color="#E624221F" />
+            <corners android:radius="21dp" />
+        </shape>
+    </item>
+    <!-- Reorder button while reorder mode is on (focus is on the tiles then). -->
+    <item android:state_activated="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#402F7FD0" />
+            <stroke android:width="1.5dp" android:color="#FF2F7FD0" />
+            <corners android:radius="21dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#0F24221F" android:endColor="#1A24221F" />
+            <stroke android:width="1dp" android:color="#3324221F" />
+            <corners android:radius="21dp" />
+        </shape>
+    </item>
+</selector>

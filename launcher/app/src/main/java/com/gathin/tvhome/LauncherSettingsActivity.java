@@ -65,6 +65,7 @@ public final class LauncherSettingsActivity extends Activity {
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
 
+        setUpSilk();
         int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7};
         for (int i = 0; i < ids.length; i++) {
             final int value = i + 4;
@@ -173,7 +174,21 @@ public final class LauncherSettingsActivity extends Activity {
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
+        if (TileHome.enabled(this)) {
+            // TileTV's home has its own grid (tile_columns, tile_rows) and no dock: these three rows would do nothing.
+            for (TextView first : new TextView[]{columnChoices[0], rowChoices[0], dockChoices[0]}) {
+                View row = (View) first.getParent();
+                android.view.ViewGroup list = (android.view.ViewGroup) row.getParent();
+                row.setVisibility(View.GONE);
+                int at = list.indexOfChild(row);
+                if (at > 0) list.getChildAt(at - 1).setVisibility(View.GONE);   // the row's label
+            }
+        }
+        LinearLayout silk = findViewById(R.id.silkRow);
+        View chosenSilk = null;
+        for (int i = 0; i < silk.getChildCount(); i++) if (silk.getChildAt(i).isSelected()) chosenSilk = silk.getChildAt(i);
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
+        else if (TileHome.enabled(this) && chosenSilk != null) chosenSilk.requestFocus();
         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
     }
 
@@ -279,6 +294,39 @@ public final class LauncherSettingsActivity extends Activity {
      * A choice was saved. Home rebuilds when it next resumes because the change count moved, whether these
      * settings are left with Back or with the remote's Home button (which cancels the activity result).
      */
+    /** TileTV's home: the wallpaper's colourway, one choice per silk, each with a dot of its lit colour. */
+    private void setUpSilk() {
+        LinearLayout row = findViewById(R.id.silkRow);
+        boolean shown = TileHome.enabled(this);
+        row.setVisibility(shown ? View.VISIBLE : View.GONE);
+        findViewById(R.id.silkLabel).setVisibility(shown ? View.VISIBLE : View.GONE);
+        if (!shown) return;
+        String[] names = getResources().getStringArray(R.array.tile_wallpaper_names);
+        float density = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < row.getChildCount() && i < TileWallpaper.LOOKS.length; i++) {
+            final String look = TileWallpaper.LOOKS[i];
+            TextView choice = (TextView) row.getChildAt(i);
+            if (i < names.length) choice.setText(names[i]);
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            TileWallpaper.Look l = TileWallpaper.named(look);
+            dot.setColors(new int[]{0xFF000000 | l.light, 0xFF000000 | l.lightFar});
+            dot.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);
+            dot.setStroke(Math.max(1, Math.round(density)), 0x66FFFFFF);
+            dot.setSize(Math.round(18 * density), Math.round(18 * density));
+            choice.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+            choice.setCompoundDrawablePadding(Math.round(10 * density));
+            choice.setSelected(look.equals(TileWallpaper.look(this).name));
+            choice.setOnClickListener(v -> {
+                if (look.equals(TileWallpaper.look(this).name)) return;
+                choices.edit().putString(TileWallpaper.LOOK_KEY, look).apply();
+                TileWallpaper.forgetLook();
+                for (int j = 0; j < row.getChildCount(); j++) row.getChildAt(j).setSelected(row.getChildAt(j) == v);
+                changed();
+            });
+        }
+    }
+
     private void changed() {
         setResult(RESULT_OK);
         choices.edit().putLong(Config.SETTINGS_REVISION_KEY,

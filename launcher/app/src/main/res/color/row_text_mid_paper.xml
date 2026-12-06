@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The secondary line of a list row on a paper panel (TilePaper), as pill_text_mid is on the dark glass. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#D9FFFFFF" />
+    <item android:color="#8C24221F" />
+</selector>

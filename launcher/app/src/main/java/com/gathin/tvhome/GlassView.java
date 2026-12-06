@@ -61,6 +61,34 @@ public class GlassView extends View {
         invalidate();
     }
 
+    /** 0xRRGGBB while the slab is drawn in ink for a light panel (setInk), else -1. */
+    private int inkRgb = -1;
+
+    /**
+     * For a light panel (the paper wallpaper's App library): the slab is a faint wash of this ink with a firm ink
+     * rim, and no white sheen or glow, none of which would show on paper.
+     */
+    void setInk(int rgb) {
+        inkRgb = rgb & 0xFFFFFF;
+        glowRgb = inkRgb;
+        glowAlpha = 0x14;
+        rim.setColor(0xE6000000 | inkRgb);
+        rim.setStrokeWidth(2f * density);
+        if (getHeight() > 0) shade(getHeight());
+        invalidate();
+    }
+
+    private void shade(int h) {
+        if (inkRgb >= 0) {
+            fill.setShader(new LinearGradient(0, 0, 0, h, 0x0F000000 | inkRgb, 0x1A000000 | inkRgb, Shader.TileMode.CLAMP));
+            specular.setShader(null);
+            specular.setColor(0);
+            return;
+        }
+        fill.setShader(new LinearGradient(0, 0, 0, h, 0x3DFFFFFF, 0x12FFFFFF, Shader.TileMode.CLAMP));
+        specular.setShader(new LinearGradient(0, 0, 0, h * 0.45f, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+    }
+
     /** One of Config's GLASS_* styles. */
     void setStyle(String style) {
         flat = Config.GLASS_RIM.equals(style) || Config.GLASS_HALO.equals(style);
@@ -77,8 +105,7 @@ public class GlassView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        fill.setShader(new LinearGradient(0, 0, 0, h, 0x3DFFFFFF, 0x12FFFFFF, Shader.TileMode.CLAMP));
-        specular.setShader(new LinearGradient(0, 0, 0, h * 0.45f, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        shade(h);
     }
 
     @Override

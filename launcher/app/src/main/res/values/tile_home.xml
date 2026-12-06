@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TileTV home (TileHome). Kept in its own file so config.xml stays close to upstream CleanYourTV. -->
+<resources>
+    <!-- The TileTV home: full-cell icons on an engraved grid, the whole cell lighting up and lifting on focus.
+         false brings back the CleanYourTV tile grid. -->
+    <bool name="tile_home">true</bool>
+    <!-- Columns of cells; tile_home uses this instead of config.xml's columns. -->
+    <integer name="tile_columns">6</integer>
+    <!-- Rows of cells that fill the screen under the top bar; more apps scroll a row at a time. -->
+    <integer name="tile_rows">3</integer>
+    <!-- Every app's name under its icon, a little dimmed until its cell is focused. false shows the name of the
+         focused cell only. -->
+    <bool name="tile_names">true</bool>
+    <!-- Opening an app: its cell turns over in 3D and grows until its dark back fills the screen, while the app,
+         started at the press, is on its way; the app fades in over it (TileFlip). false leaves the turn out.
+         Off anyway with animations off or reduced_motion on. -->
+    <bool name="tile_open_flip">true</bool>
+    <!-- The default wallpaper (TileWallpaper). Dark silk lying in long folds: midnight (indigo that turns to plum),
+         emerald (green that turns to blue), oxblood (dark red that turns to violet) or gold (black that turns to
+         bronze, with a gold gleam). Or paper: warm white paper in daylight, with the clock, the names and the top
+         buttons in dark ink. A theme's wallpaper images draw over it. -->
+    <string name="tile_wallpaper" translatable="false">midnight</string>
+    <!-- Launcher settings: the row that chooses the colourway on the TV, and its choices in the order above.
+         What is chosen there wins over tile_wallpaper. -->
+    <string name="tile_wallpaper_label" translatable="false">Wallpaper style</string>
+    <string-array name="tile_wallpaper_names" translatable="false">
+        <item>Midnight</item>
+        <item>Emerald</item>
+        <item>Oxblood</item>
+        <item>Gold</item>
+        <item>Paper</item>
+    </string-array>
+    <!-- Move in a tile's menu: the hint shown while the tile is carried. Placing it ends the move. -->
+    <string name="tile_move_hint" translatable="false">Arrows move it, OK places it.</string>
+    <!-- Hand-drawn icons for apps, "package|icon": the icon is res/drawable-nodpi/tile_icon_<icon>.webp (the
+         sources are design/icons/<icon>.png). An app with none is drawn as its own icon set into tile_icon_badge (TileIcons). -->
+    <string-array name="tile_icon_map" translatable="false">
+        <item>com.heytap.tv.livetv|tv</item>
+        <item>com.android.vending|store</item>
+        <item>io.github.jqssun.airplay|cast</item>
+        <item>com.netease.filmlytv|movie</item>
+        <item>org.smarttube.beta|youtube</item>
+        <item>org.smarttube.stable|youtube</item>
+        <item>com.liskovsoft.smarttubetv|youtube</item>
+        <item>com.liskovsoft.smarttubetv.beta|youtube</item>
+        <item>com.google.android.youtube.tv|youtube</item>
+        <item>eu.chainfire.tv.sideloadlauncher|all</item>
+        <item>com.oneplus.tv.screensaver|sleep</item>
+    </string-array>
+</resources>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One TileTV cell (tile_home): see TileCell for sizes and placement, TileHome for focus motion. -->
+<com.gathin.tvhome.TileCell xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:focusable="true"
+    android:clickable="true">
+
+    <!-- The focused cell's shadow, outside its edges only (TileHome.shadow). -->
+    <View
+        android:id="@+id/tileShadow"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:importantForAccessibility="no" />
+
+    <!-- On focus the whole cell becomes a solid block standing out of the wall (TileBlock). -->
+    <com.gathin.tvhome.TileBlock
+        android:id="@+id/tilePanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:importantForAccessibility="no" />
+
+    <ImageView
+        android:id="@+id/icon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:scaleType="fitCenter"
+        android:contentDescription="@null" />
+
+    <!-- One light sweep across the cell when it gains focus. -->
+    <com.gathin.tvhome.TileSheen
+        android:id="@+id/tileSheen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
+    <TextView
+        android:id="@+id/name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:alpha="0"
+        android:textColor="#FFFFFFFF"
+        android:textSize="14sp"
+        android:fontFamily="@string/font_medium"
+        android:letterSpacing="0.04"
+        android:shadowColor="#80000000"
+        android:shadowDy="1"
+        android:shadowRadius="3" />
+</com.gathin.tvhome.TileCell>

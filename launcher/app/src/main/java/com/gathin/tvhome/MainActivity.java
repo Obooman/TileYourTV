@@ -229,6 +229,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private Drawable.ConstantState vpnPlainBackground;
     private ColorStateList vpnPlainInk;
     private SpringAnimation springX, springY;
+    /** TileTV home (tile_home, TileHome): the focused cell is its own highlight; no glass, glow or top shelf. */
+    private boolean tileHome;
+    /** tile_home: the reorder mode was started by Move in one tile's menu, and ends when that tile is placed. */
+    private boolean movingOne;
+    /** tile_home: the root's background, which bakes itself into one bitmap (released under memory pressure). */
+    private TileWallpaper tileWallpaper;
+    /** tile_home: room above and below the cells for the focused cell's zoom and shadow, in dp. */
+    private static final float TILE_INSET_DP = 18f;
     private float glassTargetX, glassTargetY;
     // How far the grid has scrolled the glass. springY works without it, in grid content space, so a
     // scroll moves the glass in lockstep with its tile instead of becoming a moving spring target.
@@ -464,6 +472,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         density = getResources().getDisplayMetrics().density;
         // config.xml, overlaid by config.json from a pushed theme (see Config and tools/theme.sh).
         Config cfg = Config.load(this);
+        tileHome = TileHome.enabled(this);
         homeAppKeys = RemoteKeys.parseAppKeys(cfg.appKeys);
         clockFormat = cfg.clockFormat;
         ClockFormat.apply(getWindow().getDecorView(), clockFormat);
@@ -478,12 +487,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settingsKeycodes = cfg.settingsKeycodes;
         settingsKeyPanel = cfg.settingsKeyPanel;
         settingsKeyClearTask = cfg.settingsKeyClearTask;
-        COLUMNS = cfg.columns;
+        COLUMNS = tileHome ? TileHome.columns(this) : cfg.columns;
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
         reducedMotion = cfg.reducedMotion;
-        dockRow = cfg.dockRow;
-        singleRow = cfg.singleRow;
+        dockRow = cfg.dockRow && !tileHome;
+        singleRow = cfg.singleRow && !tileHome;
         focusOvershoot = cfg.focusOvershoot;
         festival = cfg.festival;
         festive = festival.active(LocalDate.now());
@@ -509,7 +518,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         coocaaSources = cfg.coocaaSources;
 
         root = findViewById(R.id.root);
-        root.setBackgroundColor(cfg.backgroundColor);
+        if (tileHome) {
+            tileWallpaper = new TileWallpaper(this);
+            root.setBackground(tileWallpaper);
+        } else {
+            root.setBackgroundColor(cfg.backgroundColor);
+        }
         // root fills the window with an opaque colour (Config keeps background_color opaque), so the window's own
         // black under it is a second full-screen fill on every frame for nothing. The starting window still uses
         // the theme's background, so launch looks the same.
@@ -524,7 +538,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The glow is one bitmap, so its alpha can be applied while drawing it. Otherwise every frame of
         // a fade renders it into a full-screen offscreen buffer first.
         ambient.forceHasOverlappingRendering(false);
-        ambientGlow = cfg.ambientGlow;
+        ambientGlow = cfg.ambientGlow && !tileHome;
         glowSnap = cfg.glowSnap;
         appGlow = cfg.appGlow;
         if (!ambientGlow) ambient.setVisibility(View.GONE);
@@ -536,7 +550,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroMeta = findViewById(R.id.heroMeta);
         heroDots = findViewById(R.id.heroDots);
         heroArt = findViewById(R.id.heroArt);
-        cinematic = cfg.cinematicHome;
+        cinematic = cfg.cinematicHome && !tileHome;
         glowStyle = cfg.glowStyle;
         heroDotsShown = cfg.cinematicDots;
         cinematicWhiteFocus = cfg.cinematicWhiteFocus;
@@ -544,14 +558,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cinematic) setUpCinematicShelf(cfg.cinematicScrim);
         // dock_title false: the name above the dock (and the cinematic lines under it) never shows; the glow
         // still follows the dock.
-        if (!cfg.dockTitle) hero.setVisibility(View.GONE);
+        if (!cfg.dockTitle || tileHome) hero.setVisibility(View.GONE);
         greeting = findViewById(R.id.greeting);
         clockBlock = findViewById(R.id.leftBlock);
         clockRefresh = new ClockRefresh(clockBlock);
         greetingColor = greeting.getCurrentTextColor();
-        if (!cfg.showGreeting) greeting.setVisibility(View.GONE);
+        // TileTV's top bar is the clock and date alone.
+        boolean showGreeting = cfg.showGreeting && !tileHome;
+        if (!showGreeting) greeting.setVisibility(View.GONE);
         // Keep the other header layouts as designed: their extra lines change the block's centre.
-        if (!cfg.showGreeting && !cfg.dateBelowClock && !cfg.shamsiDate && !cfg.lunarDate
+        if (!showGreeting && !cfg.dateBelowClock && !cfg.shamsiDate && !cfg.lunarDate
                 && !cfg.topMenu && !getResources().getBoolean(R.bool.rtl_menu_bar)) {
             centerCompactHeader();
         }
@@ -690,6 +706,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
+        if (tileHome) {
+            // Cells fill the grid edge to edge; the engraved lines are drawn between them. A small inset above and
+            // below keeps the focused cell's zoom and shadow inside the frame that clips the grid.
+            int inset = Math.round(TILE_INSET_DP * density);
+            grid.setPadding(0, inset, 0, inset);
+            boolean paper = TileWallpaper.look(this).paper;
+            grid.addItemDecoration(new TileGridDecoration(density, COLUMNS, paper));
+            if (paper) inkHeaderForPaper();
+            // The cells run from screen edge to screen edge: the grid's wrapper reaches out through the side
+            // padding the column keeps for the top bar.
+            View wrapper = (View) grid.getParent();
+            View column = (View) wrapper.getParent();
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) wrapper.getLayoutParams();
+            lp.setMarginStart(-column.getPaddingStart());
+            lp.setMarginEnd(-column.getPaddingEnd());
+            wrapper.setLayoutParams(lp);
+        }
         if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
                 singleRow, cfg.dockBandAll));
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
@@ -725,6 +758,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
             // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
             if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
+            if (tileHome) {
+                want = Math.round(TILE_INSET_DP * density);
+                // TileCell takes its height from the grid's: a new grid height has to measure every cell again.
+                if (h != ob - ot) grid.post(() -> {
+                    for (int i = 0; i < grid.getChildCount(); i++) grid.getChildAt(i).forceLayout();
+                    grid.requestLayout();
+                });
+            }
             // A single row never shows the names under its tiles (the title above the row names the app), so the
             // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
             if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
@@ -1076,6 +1117,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (openLibraryIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
         if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        adapter.forgetOpened();   // the Home button goes to the first tile, not back into the cell that was opened
         if (gameDay != null && !stopped) gameDay.read();
         grid.scrollToPosition(0);
         lastFocused = 0;
@@ -1107,6 +1149,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        // An app opened from a cell that was stopped before it showed is opened again, under the same turning cell.
+        // Otherwise the open animation's last frame must not be there when Home is seen again.
+        // Or else the app has been left: its cell folds back out of the screen into its place (or nothing is shown).
+        if (adapter == null) TileFlip.dismiss(this);
+        else if (!adapter.reopenBouncedApp()) adapter.foldBack(this);
         resumed = true;
         inFront = true;
         // A festival that started or ended while Home was in the background: rebuild with or without it.
@@ -1285,10 +1332,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0);
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
                 () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
-        adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
+        final Runnable rebuild = () ->
+                adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
+        // TileTV's home: when an app has gone (or come back), the tiles after it close up one after another
+        // (TileMove) instead of all jumping to their new cells.
+        if (tileHome && animations && !reducedMotion && grid.getChildCount() > 0) TileMove.fill(grid, rebuild);
+        else rebuild.run();
+        if (tileHome && adapter.takeOrderToSave()) saveTileOrder();
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
         packageSequence = currentPackageSequence(packageSequence);
+    }
+
+    /**
+     * tile_home: writes the tiles' order as it stands. Done the first time Home is built and whenever an app has
+     * arrived, so that every app has a place of its own: a newly installed one then stays where it was put, at the
+     * end, and the next arrival can be told from it (TileNew). A dock size the file recorded is kept.
+     */
+    private void saveTileOrder() {
+        String dock = Order.dockKey(dockApps);
+        Order old = Order.load(Order.file(this));
+        Order order = new Order(dock, adapter.movableKeys(), old != null && old.dock.equals(dock) ? old.docked : -1);
+        if (Order.save(Order.file(this), order)) {
+            adapter.setSavedOrder(Order.ranks(order, dockApps), Order.docked(order, dockApps));
+        }
     }
 
     /**
@@ -1354,6 +1421,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStop() {
         super.onStop();
+        TileFlip.dismiss(this);   // the open animation's last frame must not be there when Home is seen again
         started = false;
         unregisterReceiver(timeReceiver);
         clockRefresh.stop();
@@ -1387,6 +1455,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArtCache.clear();
         heroArtKey = null;
         wallpaperPlayer.releaseForMemoryPressure();
+        if (tileWallpaper != null) tileWallpaper.release();   // drawn again, and baked again, when Home is back
         tileRefresh.invalidate();
     }
 
@@ -1501,7 +1570,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     return true;
                 default:
                     if (ok || back) {
-                        if (!down) drop();
+                        // Move from a tile's menu ends with the tile put down: the mode it borrowed, with every
+                        // other tile dimmed until a second Back, is the reorder button's, not this one app's.
+                        if (!down) {
+                            if (movingOne) endReorder();
+                            else drop();
+                        }
                         return true;
                     }
                     return super.dispatchKeyEvent(event);
@@ -1533,8 +1607,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Adapter position of the focused tile, or -1 when focus is not on a tile. */
     private int focusedTilePosition() {
         View f = getCurrentFocus();
-        if (f == null || f.getId() != R.id.card || !(f.getParent() instanceof View)) return -1;
-        return grid.getChildAdapterPosition((View) f.getParent());
+        if (f == null || f.getId() != R.id.card) return -1;
+        // The card is inside its item (item_app.xml) or is the item itself (TileTV's item_tile.xml): asking the grid
+        // for the card's parent in the second case hands it the grid, which is not one of its own children.
+        View item = grid.findContainingItemView(f);
+        return item == null ? -1 : grid.getChildAdapterPosition(item);
     }
 
     /** The reorder button: turns the mode on (focus goes back to the last tile), or off again. */
@@ -1698,6 +1775,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Ends the mode and saves the order if it changed since the mode started. */
     private void endReorder() {
         if (!reordering) return;
+        movingOne = false;
         dockEditing = false;
         dockEditSlot = -1;
         dockEditAppKey = null;
@@ -1750,7 +1828,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         else if (from + COLUMNS < n) to = from + COLUMNS;
         else to = from / COLUMNS < (n - 1) / COLUMNS ? n - 1 : from;
         if (to < 0 || to >= n || to == from) return;
-        keepScroll(() -> adapter.move(from, to));
+        // TileTV's home: the tiles change places like cards being switched (TileMove) instead of jumping.
+        if (tileHome && animations && !reducedMotion) {
+            TileMove.slide(grid, adapter.getItemId(from), keyCode, () -> keepScroll(() -> adapter.move(from, to)));
+        } else {
+            keepScroll(() -> adapter.move(from, to));
+        }
         // The owner carries this tile: where it lands decides whether it is in the dock, not dock_apps (#499).
         if (to < COLUMNS) dockInSession.add(movingKey);
         else dockInSession.remove(movingKey);
@@ -1843,6 +1926,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onTileFocused(int position, View card) {
         lastFocused = position;
         lastFocusedKey = adapter.keyAt(position);
+        if (tileHome) {
+            // TileTV: the cell lights up and lifts by itself (TileHome); only bring its whole row on screen.
+            if (card.getWidth() > 0) {
+                revealRect.set(0, 0, card.getWidth(), card.getHeight());
+                grid.requestChildRectangleOnScreen(card, revealRect, reducedMotion);
+            }
+            return;
+        }
         // Focus restored before the first layout (cold start): the tile has no size yet, and the glass
         // would be sized to 2*pad. Run again once the tile is laid out.
         if (card.getWidth() == 0) {
@@ -1925,8 +2016,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    /**
+     * The paper wallpaper is light: the header's white ink becomes dark at the strength each line had, and the pills
+     * take their daylight look (pill_bg_paper, pill_text_paper). A focused pill stays white with dark text, so the
+     * tints that follow focus (Wi-Fi status, VPN) still read.
+     */
+    private void inkHeaderForPaper() {
+        int ink = TileWallpaper.INK & 0x00FFFFFF;
+        for (int id : new int[]{R.id.clock, R.id.ampm, R.id.date, R.id.shamsiDate, R.id.lunarDate, R.id.greeting, R.id.stats}) {
+            TextView text = findViewById(id);
+            if (text != null) text.setTextColor((text.getCurrentTextColor() & 0xFF000000) | ink);
+        }
+        findViewById(R.id.clockDivider).setBackgroundColor(0x33000000 | ink);
+        ViewGroup bar = findViewById(R.id.topButtons);
+        ColorStateList pillInk = getColorStateList(R.color.pill_text_paper);
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            if (!(bar.getChildAt(i) instanceof TextView)) continue;
+            TextView pill = (TextView) bar.getChildAt(i);
+            pill.setBackgroundResource(R.drawable.pill_bg_paper);
+            pill.setTextColor(pillInk);
+            pill.setCompoundDrawableTintList(pillInk);
+        }
+    }
+
     /** Refits the glass to the focused holder once the grid layout and tile dimensions settle. */
     private void refitGlass() {
+        if (tileHome) return;   // no glass on the TileTV home
         if (isDestroyed() || adapter.appCount() == 0 || libraryFocusPending) return;
         int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
@@ -3457,6 +3572,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean underGear = topMenu;
         View anchor = findViewById(underGear ? R.id.btnSettings : R.id.btnInputs);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+        TilePaper.panel(panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
 
         // Compact: as wide as the Inputs pill (a touch wider so "HDMI 1" fits), hanging right below it.
@@ -3576,6 +3692,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (!folded.isEmpty()) {
             View more = getLayoutInflater().inflate(R.layout.item_input, rows, false);
+            TilePaper.row(more);
             ((ImageView) more.findViewById(R.id.icon)).setImageResource(R.drawable.ic_input);
             ((TextView) more.findViewById(R.id.title)).setText(R.string.more_inputs);
             more.findViewById(R.id.status).setVisibility(View.GONE);
@@ -3693,6 +3810,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private View addInputRow(LinearLayout rows, PopupWindow popup, int iconRes, String title, int state, Runnable action) {
         View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
+        TilePaper.row(row);
         ((ImageView) row.findViewById(R.id.icon)).setImageResource(iconRes);
         ((TextView) row.findViewById(R.id.title)).setText(title);
         TextView status = row.findViewById(R.id.status);
@@ -3723,6 +3841,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void showTopMenu() {
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+        TilePaper.panel(panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (220 * density));
         // Inputs opens its own list once this one has closed.
@@ -3752,6 +3871,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void showSettingsMenu() {
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+        TilePaper.panel(panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
         if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> startActivityForResult(
@@ -3880,6 +4000,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Empty dock slots and the Default-home tile carry the launcher's own package: no menu for them.
         if (key == null || pkg == null || pkg.equals(getPackageName())) return;
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+        TilePaper.panel(panel);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
         if (dockRow && position < adapter.movableCount()) {
@@ -3893,7 +4014,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (at < 0) return;
             focusTile(at);
             pickUp(at);
-            Toast.makeText(this, R.string.reorder_hint, Toast.LENGTH_LONG).show();
+            // TileTV's home: Move is for this one app, so placing it is the end of it (movingOne).
+            movingOne = tileHome;
+            Toast.makeText(this, tileHome ? R.string.tile_move_hint : R.string.reorder_hint, Toast.LENGTH_LONG).show();
         });
         if (appLibraryEnabled) addSettingsMenuRow(rows, popup, R.string.library_remove_shortcut, () -> {
             if (LibraryApps.save(this, pkg, false)) reloadApps(false);
@@ -3924,6 +4047,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void addSettingsMenuRow(LinearLayout rows, PopupWindow popup, int title, Runnable action) {
         View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
+        TilePaper.row(row);
         row.findViewById(R.id.icon).setVisibility(View.GONE);
         row.findViewById(R.id.dot).setVisibility(View.GONE);
         row.findViewById(R.id.status).setVisibility(View.GONE);
@@ -3971,6 +4095,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (card == null) return;
 
         View panel = getLayoutInflater().inflate(R.layout.dialog_card_prompt, root, false);
+        TilePaper.panel(panel);
         boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
         if (rtl) panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         ((TextView) panel.findViewById(R.id.title)).setText(getString(R.string.card_prompt_title, card.appLabel));
@@ -4064,6 +4189,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void showModuleCardsNow() {
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_cards, root, false);
+        TilePaper.panel(panel);
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
             panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout rows = panel.findViewById(R.id.rows);
@@ -4072,6 +4198,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Collections.sort(listed, Cards::byLabel);
         for (Cards.Card card : listed) {
             View row = getLayoutInflater().inflate(R.layout.item_card_row, rows, false);
+            TilePaper.row(row);
             row.setTag(card.pkg);
             ((TextView) row.findViewById(R.id.title)).setText(card.label);
             if (getResources().getBoolean(R.bool.rtl_menu_bar)) {

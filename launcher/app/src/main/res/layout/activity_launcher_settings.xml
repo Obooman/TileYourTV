@@ -28,6 +28,32 @@
             android:text="@string/reorder"
             android:visibility="gone" />
 
+        <!-- TileTV's home (tile_home): the wallpaper's colourway. Hidden otherwise. -->
+        <TextView
+            android:id="@+id/silkLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/tile_wallpaper_label"
+            android:textColor="#FFFFFFFF"
+            android:textSize="20sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/silkRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView style="@style/SettingsColumnChoice" />
+            <TextView style="@style/SettingsColumnChoice" />
+            <TextView style="@style/SettingsColumnChoice" />
+            <TextView style="@style/SettingsColumnChoice" />
+            <TextView style="@style/SettingsColumnChoice" />
+        </LinearLayout>
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

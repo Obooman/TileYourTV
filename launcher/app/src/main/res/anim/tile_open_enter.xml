@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tile_open_flip: the app fades in over the turning cell (TileFlip). Android has the app's first window within
+     a frame or two of the press, so the fade waits for the turn to be most of the way round: the app is fully on
+     screen as the turn would end, and nothing of the turn is left to look at after it. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fromAlpha="0"
+    android:toAlpha="1"
+    android:startOffset="150"
+    android:duration="130"
+    android:interpolator="@android:interpolator/accelerate_quad" />
