@@ -1,4 +1,58 @@
 <p align="center">
+  <img src="docs/tiletv-header.png" width="880" alt="Tile Your TV. Three cells of the TileTV home screen side by side: a glazed tile named Tile, a person named Your, and a television named TV.">
+</p>
+
+# Tile Your TV
+
+<img src="docs/tiletv-logo.png" width="112" align="right" alt="The TileTV logo: a white glazed tile with a cobalt blue border and a painted flower.">
+
+TileTV is a home screen for Android TV and Google TV in which every app is a tile. It is a fork of
+[CleanYourTV](https://github.com/Gathin23/cleanyourtv): the debloating tools, the TV lists and the launcher's
+plumbing are CleanYourTV's, and TileTV replaces the launcher's home screen.
+
+- **One wall of tiles.** Each app is a whole cell of an engraved grid, six across and three down, drawn as a
+  hand-made icon with its name under it. Apps without a hand-drawn icon get their own icon set into a ceramic badge.
+- **It moves like objects do.** The focused tile lifts out of the wall. Opening an app turns its tile over until it
+  fills the screen, and coming back folds it into its place again. Moving an app slides the two tiles past each
+  other, and when an app is uninstalled the tiles after it close the gap one after another.
+- **Five walls to choose from, on the TV.** Four dark silks (Midnight, Emerald, Oxblood, Gold) and Paper, a warm
+  white sheet in daylight with everything on it in dark ink. Hold OK on **Settings**, open **Launcher settings**,
+  and pick one under **Wallpaper style**.
+- **New apps are easy to find.** A newly installed app takes the last place and carries a small blue dot until it
+  has been opened once.
+- **Light on the TV.** The wallpaper is rendered once and kept as one texture, icons are made off the main thread at
+  the size they are drawn, and the animations only move things that are already drawn. The launcher still has no
+  `INTERNET` permission.
+
+Everything TileTV adds is switched in [`launcher/app/src/main/res/values/tile_home.xml`](launcher/app/src/main/res/values/tile_home.xml);
+`tile_home` set to `false` brings back the CleanYourTV grid.
+
+Build and install it the way CleanYourTV's launcher is built, which also makes it the TV's home screen:
+
+```bash
+TV_HOST=192.168.1.50 launcher/build-and-install.sh
+```
+
+To try it first, beside the home screen you already have, build it under an application id of its own and install
+only the APK. It then appears in the TV's app list as one more app, and Home stays what it was:
+
+```bash
+cd launcher && ./gradlew assembleRelease -PlauncherApplicationId=com.tiletv.home
+```
+
+```bash
+adb install -r launcher/app/build/outputs/apk/release/app-release.apk
+```
+
+The header and the logo are drawn in [`design/brand/`](design/brand/) and exported with `design/brand/export.sh`.
+
+TileTV is released under the [MIT licence](LICENSE), as CleanYourTV is.
+
+What follows is CleanYourTV's own README, which still describes everything TileTV shares with it.
+
+---
+
+<p align="center">
   <a href="https://cleanyour.tv"><img src="https://raw.githubusercontent.com/Gathin23/cleanyourtv/main/docs/banner.png" alt="CleanYourTV. Your TV, minus the ads. Strip the bloatware from any Android TV or Google TV over Wi-Fi and replace the ad-filled home screen with a clean launcher that looks like an Apple TV. No root, no cable, nothing uninstalled, and a one-line restore." width="800"></a>
 </p>
 
