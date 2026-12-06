@@ -6,12 +6,22 @@
 
 <img src="docs/tiletv-logo.png" width="112" align="right" alt="The TileTV logo: a white glazed tile with a cobalt blue border and a painted flower.">
 
-TileTV is a home screen for Android TV and Google TV in which every app is a tile. It is a fork of
-[CleanYourTV](https://github.com/Gathin23/cleanyourtv): the debloating tools, the TV lists and the launcher's
-plumbing are CleanYourTV's, and TileTV replaces the launcher's home screen.
+TileTV is a home screen for Android TV and Google TV in which every app is a tile: one object on a wall, six
+across and three down. It is a fork of [CleanYourTV](https://github.com/Gathin23/cleanyourtv): the debloating
+tools, the TV lists and the launcher's plumbing are CleanYourTV's, and TileTV replaces the launcher's home screen.
 
-- **One wall of tiles.** Each app is a whole cell of an engraved grid, six across and three down, drawn as a
-  hand-made icon with its name under it. Apps without a hand-drawn icon get their own icon set into a ceramic badge.
+<p align="center">
+  <img src="docs/tiletv-home-paper.jpg" width="880" alt="Two rows of the TileTV home screen on the Paper wall: twelve apps, each a cell of an engraved grid with its icon and its name. The first cell is focused and stands out of the wall.">
+</p>
+<p align="center"><em>The Paper wall on a OnePlus TV, Android 10. The focused tile stands out of the wall.</em></p>
+
+[The home screen](#the-home-screen) · [The icon set](#the-icon-set) · [Try it on a TV](#try-it-on-a-tv) ·
+[Where things are](#where-things-are) · [CleanYourTV's README](#start-here)
+
+## The home screen
+
+- **One wall of tiles.** Each app is a whole cell of an engraved grid, drawn as a single object with its name under
+  it. An app that has no icon in the set yet gets its own icon set into a ceramic badge.
 - **It moves like objects do.** The focused tile lifts out of the wall. Opening an app turns its tile over until it
   fills the screen, and coming back folds it into its place again. Moving an app slides the two tiles past each
   other, and when an app is uninstalled the tiles after it close the gap one after another.
@@ -24,8 +34,44 @@ plumbing are CleanYourTV's, and TileTV replaces the launcher's home screen.
   the size they are drawn, and the animations only move things that are already drawn. The launcher still has no
   `INTERNET` permission.
 
+<p align="center">
+  <img src="docs/tiletv-home-emerald.jpg" width="880" alt="The same two rows of the TileTV home screen on the Emerald wall: dark green silk lying in long folds, with the names in white.">
+</p>
+<p align="center"><em>Emerald, one of the four silks, on the same TV.</em></p>
+
 Everything TileTV adds is switched in [`launcher/app/src/main/res/values/tile_home.xml`](launcher/app/src/main/res/values/tile_home.xml);
 `tile_home` set to `false` brings back the CleanYourTV grid.
+
+## The icon set
+
+Every icon is one object with its own outline: no rounded square, no frame, no plate behind it. There are 81 so
+far, in [`design/icons/`](design/icons/): 48 apps and 33 objects for what a TV does.
+
+<p align="center">
+  <img src="docs/tiletv-icons-apps.jpg" width="880" alt="The 48 app icons of the set on the Paper wall, twelve to a row, among them YouTube, Netflix, Prime Video, Disney+, Hulu, Spotify, Kodi, Plex, VLC, Bilibili and Mango TV.">
+</p>
+
+An app's icon is something its name or its mark brings to mind, and the material is chosen icon by icon rather
+than once for the set: a cut kiwi for Qiyiguo, a mango for Mango TV, a traffic cone for VLC, a ribbon folded into
+Netflix's N, neon tubing for Hulu, six feathers for Peacock, a vinyl record for YouTube Music, a paper bag for
+Dangbei Market.
+
+<p align="center">
+  <img src="docs/tiletv-icons-objects.jpg" width="880" alt="The 33 object icons of the set on a dark wall, eleven to a row: a wooden television, an HDMI plug, a gear, a paper bag, a folder, a compass, a calendar, a clock, a camera, a broom, a moon and others.">
+</p>
+
+| | |
+|---|---|
+| **Masters** | [`design/icons/<name>.png`](design/icons/): 1024 × 1024, transparent, the object centred with its longest side at about 820 px. |
+| **Brief** | [`design/ICONS.md`](design/ICONS.md) and [`design/icons-brief.md`](design/icons-brief.md) (both in Chinese): the size, the light, the angle and what each icon shows. Each master is generated from the brief with an image model, one object at a time, then cut out, trimmed and centred. |
+| **Package names** | [`design/icons/packages.json`](design/icons/packages.json) says which icon belongs to which Android package: 50 names so far. It keeps apart the 38 checked against Google Play or an installed app, the 4 taken from notes and the 8 still to be checked on a device. It is the index for serving the icons by package name; nothing downloads them yet. |
+| **On the TV today** | Eight of them, as 320 × 320 WebP in `launcher/app/src/main/res/drawable-nodpi/tile_icon_<name>.webp`, matched to apps by the `tile_icon_map` list in [`tile_home.xml`](launcher/app/src/main/res/values/tile_home.xml). Every other app gets the badge. |
+| **Mockup** | [`design/tileyourtv-launcher.html`](design/tileyourtv-launcher.html) is the home screen in a browser, with the set laid out on five pages. Serve the folder with `python3 -m http.server --directory design`, open the page, and use the arrow keys and Enter. |
+
+The icons of other companies' apps are drawings of their marks. The marks belong to their owners, and none of
+them is affiliated with TileTV.
+
+## Try it on a TV
 
 Build and install it the way CleanYourTV's launcher is built, which also makes it the TV's home screen:
 
@@ -44,7 +90,15 @@ cd launcher && ./gradlew assembleRelease -PlauncherApplicationId=com.tiletv.home
 adb install -r launcher/app/build/outputs/apk/release/app-release.apk
 ```
 
-The header and the logo are drawn in [`design/brand/`](design/brand/) and exported with `design/brand/export.sh`.
+## Where things are
+
+| Path | What it is |
+|---|---|
+| [`launcher/app/src/main/res/values/tile_home.xml`](launcher/app/src/main/res/values/tile_home.xml) | Every TileTV switch: the grid, the names, the opening turn, the default wall and the icon map. |
+| `launcher/app/src/main/java/com/gathin/tvhome/Tile*.java` | The home screen itself: the wall, the cells, the icons, the turn and the move. |
+| [`design/icons/`](design/icons/) | The icon masters and `packages.json`. |
+| [`design/tileyourtv-launcher.html`](design/tileyourtv-launcher.html) | The mockup the home screen was designed in. |
+| [`design/brand/`](design/brand/) | The header and the logo, exported with `design/brand/export.sh`. |
 
 TileTV is released under the [MIT licence](LICENSE), as CleanYourTV is.
 
